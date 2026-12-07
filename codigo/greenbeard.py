@@ -10,7 +10,7 @@ com bateria baixa, com um app da lista "não mexer" na frente, ou enquanto você
 segura um botão do mouse. Instalado por instalar.sh; testado por testes/teste_app.py.
 """
 
-VERSAO = "3.2"
+VERSAO = "4.2"
 NOME = "Greenbeard"
 
 import fcntl
@@ -54,6 +54,18 @@ from AppKit import (
     NSImageLeft,
     NSFont,
     NSControlStateValueOff,
+    NSPopover,
+    NSViewController,
+    NSStackView,
+    NSTextField,
+    NSSwitch,
+    NSSlider,
+    NSSegmentedControl,
+    NSButton,
+    NSBox,
+    NSImageView,
+    NSRectFillUsingOperation,
+    NSCompositingOperationSourceAtop,
 )
 from Foundation import NSTimer, NSDistributedNotificationCenter, NSMakePoint, NSMakeSize
 from PyObjCTools import AppHelper
@@ -64,9 +76,10 @@ ARQUIVO_LOG = Path.home() / "Library/Logs/Greenbeard.log"
 ARQUIVO_CONFIG = Path.home() / "Library/Application Support/Greenbeard/config.json"
 ARQUIVO_ESTATISTICAS = Path.home() / "Library/Application Support/Greenbeard/estatisticas.json"
 ROTULO = "local.greenbeard"
+REPOSITORIO = "jotapefernandes/greenbeard-macos"  # de onde vêm as atualizações (repositório público)
 AGENTE = Path.home() / f"Library/LaunchAgents/{ROTULO}.plist"
 TEMPOS = [5, 15, 30, 60, 120, 300]   # opções de "começar após X parado"
-PADRAO = {"ligado": True, "inatividade": 5, "pediu_permissao": False, "manter_acordado": True, "discreto": False, "halo": True, "intensidade": "", "horario": "sempre", "pausado_ate": 0, "poupar_bateria": True, "cor_halo": "verde", "tamanho_halo": 56, "desligar_em": 0, "apps_excluidos": []}
+PADRAO = {"ligado": True, "inatividade": 5, "pediu_permissao": False, "manter_acordado": True, "discreto": False, "halo": True, "intensidade": "", "horario": "sempre", "pausado_ate": 0, "poupar_bateria": True, "cor_halo": "verde", "tamanho_halo": 56, "desligar_em": 0, "apps_excluidos": [], "idioma": "auto"}
 # intensidade: (alcance em px, duração do movimento em s, pausa entre movimentos em s)
 INTENSIDADES = {
     "minima": ("Mínima — quase imperceptível", 4, (0.25, 0.35), (20, 40)),
@@ -82,7 +95,93 @@ HORARIOS = {
     "uteis_8_20": ("Dias úteis, 8h às 20h", (0, 1, 2, 3, 4), 8, 20),
     "todos_8_22": ("Todos os dias, 8h às 22h", (0, 1, 2, 3, 4, 5, 6), 8, 22),
 }
+# ───────────────── idioma: português ou inglês (automático pelo idioma do Mac) ─────────────────
+IDIOMA = "pt"  # definido ao abrir: config "idioma" = auto | pt | en
+IDIOMAS = {"auto": "Automático (do sistema)", "pt": "Português", "en": "English"}
+EN = {
+    # menu
+    "Desativar": "Turn off", "Ativar": "Turn on", "Pausar por": "Pause for", "Pausar": "Pause",
+    "15 minutos": "15 minutes", "30 minutos": "30 minutes", "1 hora": "1 hour", "2 horas": "2 hours",
+    "4 horas": "4 hours", "8 horas": "8 hours", "Até amanhã às 8h": "Until tomorrow at 8 AM", "Sem limite": "No limit",
+    "Desligar sozinho daqui a": "Turn off automatically in", "Desligar sozinho": "Turn off automatically",
+    "Retomar agora": "Resume now", "Dar permissão de Acessibilidade…": "Grant Accessibility permission…",
+    "Começar após ficar parado": "Start after being idle for", "Tempo": "Time", "Funcionar em": "Work during",
+    "Horário": "Schedule", "Mostrar círculo enquanto mexe": "Show circle while moving",
+    "Pequeno": "Small", "Médio": "Medium", "Grande": "Large", "Verde": "Green", "Azul": "Blue", "Roxo": "Purple",
+    "Rosa": "Pink", "Laranja": "Orange", "Amarelo": "Yellow", "Círculo no cursor": "Circle around the cursor",
+    "Círculo": "Circle", "Mínima — quase imperceptível": "Minimal — barely noticeable", "Mínima": "Minimal",
+    "Leve": "Light", "Normal": "Normal", "Ampla": "Wide", "Intensidade do movimento": "Movement intensity",
+    "Intensidade": "Intensity", "Sempre": "Always", "Dias úteis, 8h às 18h": "Weekdays, 8 AM–6 PM",
+    "Dias úteis, 9h às 18h": "Weekdays, 9 AM–6 PM", "Dias úteis, 8h às 20h": "Weekdays, 8 AM–8 PM",
+    "Todos os dias, 8h às 22h": "Every day, 8 AM–10 PM",
+    "Não deixar o Mac dormir enquanto ativo": "Keep the Mac awake while active",
+    "Descansar com bateria abaixo de {n}%": "Rest when battery is below {n}%",
+    "Não mexer quando estes apps estão na frente": "Don't move when these apps are in front", "Apps": "Apps",
+    "Abrir ao ligar o Mac": "Open at login", "Ver registro (log)…": "View log…",
+    "Abrir pasta de dados…": "Open data folder…", "Restaurar ajustes padrão": "Restore default settings",
+    "Ajustes": "Settings", "Sair do {nome}": "Quit {nome}", "Idioma": "Language",
+    "Automático (do sistema)": "Automatic (system)",
+    # estados
+    "Desativado": "Off", "Pausado até {h}": "Paused until {h}", "Pausado até amanhã {h}": "Paused until tomorrow {h}",
+    "Fora do horário — volta {quando}": "Outside working hours — back {quando}",
+    "Bateria em {p}% — descansando para poupar": "Battery at {p}% — resting to save power",
+    "Parado porque o {app} está na frente": "Stopped because {app} is in front",
+    "Tela bloqueada, apagada ou no protetor — esperando você": "Screen locked, off or on screensaver — waiting for you",
+    "Sem permissão de Acessibilidade": "No Accessibility permission", "Mexendo o mouse por você": "Moving the mouse for you",
+    "Ativo — começa após {n}s parado": "Active — starts after {n}s idle",
+    # estatísticas e dias
+    "Hoje: {d} de presença · {n} movimentos": "Today: {d} present · {n} moves",
+    "{rotulo}: {d} · {n} movimentos": "{rotulo}: {d} · {n} moves", "7 dias: {d}": "7 days: {d}",
+    "Hoje": "Today", "Ontem": "Yesterday", "hoje": "today", "seg": "Mon", "ter": "Tue", "qua": "Wed", "qui": "Thu",
+    "sex": "Fri", "sáb": "Sat", "dom": "Sun",
+    # apps excluídos
+    "Adicionar “{app}” (app da frente)": "Add “{app}” (front app)", "Clique para tirar da lista": "Click to remove it",
+    "Abra um app e volte aqui para adicioná-lo": "Open an app, then come back here to add it",
+    # painel
+    "de presença": "present", "movimentos": "moves", "Começar após": "Start after",
+    "Mexe depois desse tempo sem você usar o Mac.": "Moves after this long without you using the Mac.",
+    "Retomar": "Resume", "Movimento": "Movement", "Não deixar o Mac dormir": "Keep the Mac awake",
+    "Descansar com bateria < {n}%": "Rest when battery < {n}%",
+    "Últimos 7 dias: {d} · {n} movimentos": "Last 7 days: {d} · {n} moves", "Funcionando": "Running",
+    "Desligado": "Off", "Desliga às {h}": "Turns off at {h}", "Sem limite de tempo": "No time limit",
+    "Amanhã": "Tomorrow", "Nunca": "Never", "⚠️  Dar permissão de Acessibilidade…": "⚠️  Grant Accessibility permission…",
+    # atualizações
+    "Procurar atualizações…": "Check for updates…", "Procurar atualizações": "Check for updates",
+    "Atualizar para a versão {v}…": "Update to version {v}…",
+    "O {nome} está atualizado": "{nome} is up to date", "Você está na versão mais nova ({v}).": "You're on the latest version ({v}).",
+    "Nova versão do {nome}: {v}": "New {nome} version: {v}",
+    "Você tem a {atual}. Atualizar agora? O {nome} fecha e abre de novo sozinho.":
+        "You have {atual}. Update now? {nome} will close and reopen by itself.",
+    "Atualizar agora": "Update now", "Depois": "Later", "Ver novidades": "See what's new", "OK": "OK",
+    "Não consegui procurar atualizações": "Couldn't check for updates",
+    "Confira a internet e tente de novo.": "Check your internet connection and try again.",
+    "Não consegui baixar a atualização": "Couldn't download the update",
+    "O {nome} vai reabrir no novo idioma.": "{nome} will reopen in the new language.",
+}
+
+
+def tr(texto, **campos):
+    """Texto na língua escolhida (o português é a chave; sem tradução, fica em português)."""
+    saida = EN.get(texto, texto) if IDIOMA == "en" else texto
+    return saida.format(**campos) if campos else saida
+
+
+def idioma_do_sistema():
+    from Foundation import NSLocale
+    preferidos = NSLocale.preferredLanguages()
+    return "pt" if preferidos and str(preferidos[0]).lower().startswith("pt") else "en"
+
+
+def escolher_idioma(cfg):
+    global IDIOMA
+    escolha = cfg.get("idioma", "auto")
+    IDIOMA = escolha if escolha in ("pt", "en") else idioma_do_sistema()
+    return IDIOMA
+
+
 PAUSAS = [(15, "15 minutos"), (30, "30 minutos"), (60, "1 hora"), (120, "2 horas")]
+PAUSAS_PAINEL = [(15, "15m"), (30, "30m"), (60, "1h"), (120, "2h"), (0, "Amanhã")]  # 0 = até amanhã às 8h
+DESLIGAR_PAINEL = [(1, "1h"), (2, "2h"), (4, "4h"), (8, "8h"), (0, "Nunca")]
 MARGEM = 60             # distância mínima das bordas da tela
 HID = Quartz.kCGEventSourceStateHIDSystemState
 
@@ -144,7 +243,7 @@ def proximo_inicio(cfg, agora=None):
         t = time.localtime(base + d * 86400)
         inicio = time.mktime((t.tm_year, t.tm_mon, t.tm_mday, ini, 0, 0, 0, 0, -1))
         if t.tm_wday in (dias or ()) and inicio > base:
-            return ("hoje" if d == 0 else nomes[t.tm_wday]) + f" {ini:02d}:00"
+            return (tr("hoje") if d == 0 else tr(nomes[t.tm_wday])) + f" {ini:02d}:00"
     return "?"
 
 
@@ -232,13 +331,14 @@ class Estatisticas:
         for d in range(n):
             t = time.localtime(time.time() - d * 86400)
             dados = self.dias.get(time.strftime("%Y-%m-%d", t), {})
-            rotulo = "Hoje" if d == 0 else "Ontem" if d == 1 else f"{nomes[t.tm_wday]} {t.tm_mday:02d}/{t.tm_mon:02d}"
+            rotulo = tr("Hoje") if d == 0 else tr("Ontem") if d == 1 else f"{tr(nomes[t.tm_wday])} {t.tm_mday:02d}/{t.tm_mon:02d}"
             saida.append((rotulo, float(dados.get("segundos", 0)), int(dados.get("movimentos", 0))))
         return saida
 
     def texto(self):
         d = self.hoje()
-        return f"Hoje: {formatar_duracao(d.get('segundos', 0))} de presença · {int(d.get('movimentos', 0))} movimentos"
+        return tr("Hoje: {d} de presença · {n} movimentos", d=formatar_duracao(d.get("segundos", 0)),
+                  n=int(d.get("movimentos", 0)))
 
 
 def protegido(func):
@@ -395,6 +495,53 @@ def liberar_memoria():
         ctypes.CDLL("/usr/lib/libSystem.B.dylib").malloc_zone_pressure_relief(None, 0)
     except Exception:
         pass
+
+
+def versao_numeros(v):
+    """'v4.2.1' → (4, 2, 1), para comparar versões."""
+    import re
+    return tuple(int(n) for n in re.findall(r"\d+", str(v))[:3]) or (0,)
+
+
+def buscar_ultima_versao():
+    """Última versão publicada no GitHub: {'versao', 'notas', 'pacote'} ou None (sem internet etc.)."""
+    try:
+        saida = subprocess.run(
+            ["/usr/bin/curl", "-fsSL", "-m", "15", "-A", "Greenbeard-updater",
+             "-H", "Accept: application/vnd.github+json",
+             f"https://api.github.com/repos/{REPOSITORIO}/releases/latest"],
+            capture_output=True, timeout=20).stdout
+        dados = json.loads(saida)
+        return {"versao": str(dados["tag_name"]).lstrip("v"), "notas": dados.get("html_url", ""),
+                "pacote": dados["tarball_url"]}
+    except Exception as e:
+        log(f"não consegui procurar atualização: {e!r}")
+        return None
+
+
+def instalar_atualizacao(pacote):
+    """Baixa a versão nova e roda o instalador dela, desligado deste processo (ele fecha e reabre o app)."""
+    import tempfile
+    pasta = Path(tempfile.mkdtemp(prefix="greenbeard-"))
+    arquivo = pasta / "pacote.tar.gz"
+    baixou = subprocess.run(["/usr/bin/curl", "-fsSL", "-m", "120", "-A", "Greenbeard-updater", "-o", str(arquivo),
+                             pacote], capture_output=True).returncode == 0
+    if not baixou or subprocess.run(["/usr/bin/tar", "-xzf", str(arquivo), "-C", str(pasta)]).returncode != 0:
+        return False
+    instaladores = sorted(pasta.glob("*/instalar.sh"))
+    if not instaladores:
+        return False
+    with open(ARQUIVO_LOG, "a") as saida_log:
+        subprocess.Popen(["/bin/bash", str(instaladores[0])], cwd=str(instaladores[0].parent),
+                         stdout=saida_log, stderr=saida_log, start_new_session=True)
+    return True
+
+
+def reabrir_depois_de_fechar():
+    """Abre o Greenbeard de novo um segundo depois de este processo sair (pelo LaunchAgent, se houver)."""
+    uid = os.getuid()
+    subprocess.Popen(["/bin/sh", "-c", f"sleep 1.5; launchctl kickstart gui/{uid}/{ROTULO} 2>/dev/null "
+                      "|| /usr/bin/open /Applications/Greenbeard.app"], start_new_session=True)
 
 
 def tem_permissao():
@@ -577,6 +724,113 @@ def criar_halo():
     return w
 
 
+# ───────────────── peças visuais do painel (cartões arredondados, como os widgets do AlDente) ─────────────────
+LARGURA_PAINEL = 320
+
+
+def _texto(texto="", tamanho=13, peso=0.0, cor=None):
+    t = NSTextField.labelWithString_(tr(texto))
+    t.setFont_(NSFont.systemFontOfSize_weight_(tamanho, peso))
+    if cor is not None:
+        t.setTextColor_(cor)
+    return t
+
+
+def _simbolo(nome, tamanho=13, cor=None):
+    v = NSImageView.alloc().init()
+    img = NSImage.imageWithSystemSymbolName_accessibilityDescription_(nome, None)
+    if img is not None:
+        v.setImage_(img)
+    v.setSymbolConfiguration_(_config_simbolo(tamanho))
+    if cor is not None:
+        v.setContentTintColor_(cor)
+    return v
+
+
+def _config_simbolo(tamanho):
+    from AppKit import NSImageSymbolConfiguration
+    return NSImageSymbolConfiguration.configurationWithPointSize_weight_(tamanho, 0.0)
+
+
+def _pilha(views, vertical=True, espaco=8, alinhar=None):
+    p = NSStackView.stackViewWithViews_(views)
+    p.setOrientation_(1 if vertical else 0)
+    p.setSpacing_(espaco)
+    if alinhar is not None:
+        p.setAlignment_(alinhar)
+    elif vertical:
+        p.setAlignment_(1)  # leading
+    else:
+        p.setAlignment_(10)  # centerY
+    return p
+
+
+def _espaco():
+    v = NSView.alloc().init()
+    v.setContentHuggingPriority_forOrientation_(1, 0)
+    return v
+
+
+def _cartao(titulo, simbolo, corpo):
+    """Cartão arredondado com título pequeno em cima (como os widgets do AlDente)."""
+    titulo = tr(titulo) if titulo else titulo
+    caixa = NSBox.alloc().init()
+    caixa.setBoxType_(4)  # custom
+    caixa.setBorderWidth_(0)
+    caixa.setCornerRadius_(10)
+    caixa.setFillColor_(NSColor.labelColor().colorWithAlphaComponent_(0.06))
+    caixa.setTitlePosition_(0)
+    conteudo = [corpo] if titulo is None else [
+        _pilha([_simbolo(simbolo, 11, NSColor.secondaryLabelColor()),
+                _texto(titulo.upper(), 10, 0.4, NSColor.secondaryLabelColor())], vertical=False, espaco=5),
+        corpo]
+    dentro = _pilha(conteudo, espaco=8)
+    dentro.setEdgeInsets_((10, 12, 12, 12))
+    dentro.setTranslatesAutoresizingMaskIntoConstraints_(False)
+    caixa.setContentViewMargins_((0, 0))
+    base = caixa.contentView()
+    base.addSubview_(dentro)
+    for a, b in ((dentro.topAnchor(), base.topAnchor()), (dentro.bottomAnchor(), base.bottomAnchor()),
+                 (dentro.leadingAnchor(), base.leadingAnchor()), (dentro.trailingAnchor(), base.trailingAnchor())):
+        a.constraintEqualToAnchor_(b).setActive_(True)
+    caixa.setTranslatesAutoresizingMaskIntoConstraints_(False)
+    caixa.widthAnchor().constraintEqualToConstant_(LARGURA_PAINEL - 24).setActive_(True)
+    return caixa
+
+
+def _largura(view, px):
+    view.setTranslatesAutoresizingMaskIntoConstraints_(False)
+    view.widthAnchor().constraintEqualToConstant_(px).setActive_(True)
+    return view
+
+
+def pintar(img, cor):
+    """Cópia colorida (não-template) do ícone. No macOS 26 a barra some com ícones template tingidos
+    (contentTintColor), então a cor vai pintada direto na imagem."""
+    tamanho = img.size()
+
+    def desenhar(rect):
+        img.drawInRect_(rect)
+        cor.set()
+        NSRectFillUsingOperation(rect, NSCompositingOperationSourceAtop)
+        return True
+    pintada = NSImage.imageWithSize_flipped_drawingHandler_(tamanho, False, desenhar)
+    pintada.setTemplate_(False)
+    pintada.setAccessibilityDescription_(img.accessibilityDescription())
+    return pintada
+
+
+def esmaecer(img, opacidade=0.6):
+    """Versão mais clarinha do ícone, ainda 'template' (se adapta à barra clara/escura) e bem visível."""
+    def desenhar(rect):
+        img.drawInRect_fromRect_operation_fraction_(rect, NSMakeRect(0, 0, 0, 0), 2, opacidade)  # 2 = sourceOver
+        return True
+    nova = NSImage.imageWithSize_flipped_drawingHandler_(img.size(), False, desenhar)
+    nova.setTemplate_(True)
+    nova.setAccessibilityDescription_(img.accessibilityDescription())
+    return nova
+
+
 class App(NSObject):
     def applicationDidFinishLaunching_(self, _):
         log(f"{NOME} {VERSAO} iniciado")
@@ -588,6 +842,7 @@ class App(NSObject):
         distribuido.addObserver_selector_name_object_(self, "protetorLigou:", "com.apple.screensaver.didstart", None)
         distribuido.addObserver_selector_name_object_(self, "protetorDesligou:", "com.apple.screensaver.didstop", None)
         self.cfg = carregar_config()
+        escolher_idioma(self.cfg)
         self.estatisticas = Estatisticas()
         self.movimentos_contados = 0
         self.ultima_atualizacao = time.time()
@@ -608,7 +863,7 @@ class App(NSObject):
         sub_pausa = NSMenu.alloc().init()
         for minutos, nome in PAUSAS:
             self.novo_item(sub_pausa, nome, "pausar:").setTag_(minutos)
-        self.pausa = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Pausar por", None, "")
+        self.pausa = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Pausar por"), None, "")
         self.pausa.setImage_(icone("pause.circle", "Pausar"))
         self.pausa.setSubmenu_(sub_pausa)
         menu.addItem_(self.pausa)
@@ -619,7 +874,7 @@ class App(NSObject):
             self.novo_item(sub_tempo, nome, "ligarPor:").setTag_(horas)
         sub_tempo.addItem_(NSMenuItem.separatorItem())
         self.novo_item(sub_tempo, "Sem limite", "ligarPor:").setTag_(0)
-        self.ligar_por = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Desligar sozinho daqui a", None, "")
+        self.ligar_por = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Desligar sozinho daqui a"), None, "")
         self.ligar_por.setImage_(icone("hourglass", "Desligar sozinho"))
         self.ligar_por.setSubmenu_(sub_tempo)
         menu.addItem_(self.ligar_por)
@@ -633,7 +888,7 @@ class App(NSObject):
             it = self.novo_item(sub, f"{seg} s" if seg < 60 else f"{seg // 60} min", "escolherTempo:")
             it.setTag_(seg)
             self.itens_tempo.append(it)
-        raiz = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Começar após ficar parado", None, "")
+        raiz = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Começar após ficar parado"), None, "")
         raiz.setImage_(icone("timer", "Tempo"))
         raiz.setSubmenu_(sub)
         ajustes.addItem_(raiz)
@@ -643,7 +898,7 @@ class App(NSObject):
             it = self.novo_item(sub_hor, nome, "escolherHorario:")
             it.setRepresentedObject_(chave)
             self.itens_horario.append(it)
-        raiz_hor = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Funcionar em", None, "")
+        raiz_hor = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Funcionar em"), None, "")
         raiz_hor.setImage_(icone("calendar", "Horário"))
         raiz_hor.setSubmenu_(sub_hor)
         ajustes.addItem_(raiz_hor)
@@ -662,7 +917,7 @@ class App(NSObject):
             it = self.novo_item(sub_halo, nome, "escolherCor:")
             it.setRepresentedObject_(chave)
             self.itens_cor.append(it)
-        raiz_halo = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Círculo no cursor", None, "")
+        raiz_halo = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Círculo no cursor"), None, "")
         raiz_halo.setImage_(icone("circle.circle", "Círculo"))
         raiz_halo.setSubmenu_(sub_halo)
         ajustes.addItem_(raiz_halo)
@@ -672,35 +927,52 @@ class App(NSObject):
             it = self.novo_item(sub_int, nome, "escolherIntensidade:")
             it.setRepresentedObject_(chave)
             self.itens_intensidade.append(it)
-        raiz_int = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Intensidade do movimento", None, "")
+        raiz_int = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Intensidade do movimento"), None, "")
         raiz_int.setImage_(icone("dial.medium", "Intensidade"))
         raiz_int.setSubmenu_(sub_int)
         ajustes.addItem_(raiz_int)
         self.acordado = self.novo_item(ajustes, "Não deixar o Mac dormir enquanto ativo", "alternarAcordado:", "sun.max")
-        self.item_bateria = self.novo_item(ajustes, f"Descansar com bateria abaixo de {LIMITE_BATERIA}%", "alternarBateria:", "battery.25")
+        self.item_bateria = self.novo_item(ajustes, tr("Descansar com bateria abaixo de {n}%", n=LIMITE_BATERIA), "alternarBateria:", "battery.25")
         self.sub_excluidos = NSMenu.alloc().init()
         self.sub_excluidos.setDelegate_(self)
-        raiz_exc = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Não mexer quando estes apps estão na frente", None, "")
+        raiz_exc = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Não mexer quando estes apps estão na frente"), None, "")
         raiz_exc.setImage_(icone("hand.raised", "Apps"))
         raiz_exc.setSubmenu_(self.sub_excluidos)
         ajustes.addItem_(raiz_exc)
         self.menuNeedsUpdate_(self.sub_excluidos)
         ajustes.addItem_(NSMenuItem.separatorItem())
+        sub_idioma = NSMenu.alloc().init()
+        self.itens_idioma = []
+        for chave, nome in IDIOMAS.items():
+            it = self.novo_item(sub_idioma, nome, "escolherIdioma:")
+            it.setRepresentedObject_(chave)
+            self.itens_idioma.append(it)
+        raiz_idioma = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Idioma") + " / Language", None, "")
+        raiz_idioma.setImage_(icone("globe", "Idioma"))
+        raiz_idioma.setSubmenu_(sub_idioma)
+        ajustes.addItem_(raiz_idioma)
         self.login = self.novo_item(ajustes, "Abrir ao ligar o Mac", "alternarLogin:", "power.circle")
         ajustes.addItem_(NSMenuItem.separatorItem())
         self.novo_item(ajustes, "Ver registro (log)…", "abrirLog:", "doc.text")
         self.novo_item(ajustes, "Abrir pasta de dados…", "abrirPasta:", "folder")
         self.novo_item(ajustes, "Restaurar ajustes padrão", "restaurarPadrao:", "arrow.counterclockwise")
-        raiz_ajustes = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Ajustes", None, "")
-        raiz_ajustes.setImage_(icone("gearshape", "Ajustes"))
-        raiz_ajustes.setSubmenu_(ajustes)
-        menu.addItem_(raiz_ajustes)
+        self.raiz_ajustes = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Ajustes"), None, "")
+        self.raiz_ajustes.setImage_(icone("gearshape", "Ajustes"))
+        self.raiz_ajustes.setSubmenu_(ajustes)
+        menu.addItem_(self.raiz_ajustes)
         menu.addItem_(NSMenuItem.separatorItem())
         sobre = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(f"🏴‍☠️ {NOME} {VERSAO}", None, "")
         sobre.setEnabled_(False)
         menu.addItem_(sobre)
-        menu.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(f"Sair do {NOME}", "terminate:", "q"))
-        self.item.setMenu_(menu)
+        self.item_atualizar = self.novo_item(menu, "Procurar atualizações…", "procurarAtualizacoes:",
+                                             "arrow.triangle.2.circlepath")
+        self.versao_nova = None
+        menu.addItem_(NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Sair do {nome}", nome=NOME), "terminate:", "q"))
+        self.menu = menu
+        # clique esquerdo abre o painel; clique direito (ou control-clique) abre este menu completo
+        self.item.button().setTarget_(self)
+        self.item.button().setAction_("cliqueBarra:")
+        self.item.button().sendActionOn_((1 << 2) | (1 << 4))  # soltar botão esquerdo / direito
         if not tem_permissao() and not self.cfg["pediu_permissao"]:
             Quartz.CGRequestPostEventAccess()  # pedido do macOS só na primeira vez
             self.cfg["pediu_permissao"] = True
@@ -715,6 +987,7 @@ class App(NSObject):
         t.setTolerance_(0.3)  # deixa o macOS agrupar os despertares (economiza CPU/bateria)
 
     def novo_item(self, menu, titulo, acao, simbolo=None, tecla=""):
+        titulo = tr(titulo)
         it = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(titulo, acao, tecla)
         if simbolo:
             img = icone(simbolo, titulo)
@@ -756,46 +1029,52 @@ class App(NSObject):
             log("robô parou — reiniciando")
             r.iniciar_thread()
         if not r.ligado:
-            simbolo, texto = "cursorarrow.slash", "Desativado"
+            simbolo, texto = "cursorarrow.slash", tr("Desativado")
             cor = NSColor.systemGrayColor()
         elif pausado:
             amanha = time.localtime(r.pausado_ate).tm_yday != time.localtime().tm_yday
-            simbolo, texto = "pause.circle", "Pausado até " + ("amanhã " if amanha else "") + time.strftime(
-                "%H:%M", time.localtime(r.pausado_ate))
+            simbolo, texto = "pause.circle", tr("Pausado até amanhã {h}" if amanha else "Pausado até {h}",
+                                                h=time.strftime("%H:%M", time.localtime(r.pausado_ate)))
             cor = NSColor.systemGrayColor()
         elif not dentro_do_horario(self.cfg):
-            simbolo, texto = "moon.zzz", "Fora do horário — volta " + proximo_inicio(self.cfg)
+            simbolo, texto = "moon.zzz", tr("Fora do horário — volta {quando}", quando=proximo_inicio(self.cfg))
             cor = NSColor.systemGrayColor()
         elif r.bateria_baixa():
-            simbolo, texto = "battery.25", f"Bateria em {r.bateria[1]}% — descansando para poupar"
+            simbolo, texto = "battery.25", tr("Bateria em {p}% — descansando para poupar", p=r.bateria[1])
             cor = NSColor.systemGrayColor()
         elif r.app_excluido:
-            simbolo, texto = "hand.raised", f"Parado porque o {r.app_excluido} está na frente"
+            simbolo, texto = "hand.raised", tr("Parado porque o {app} está na frente", app=r.app_excluido)
             cor = NSColor.systemGrayColor()
         elif r.bloqueada:
-            simbolo, texto = "lock", "Tela bloqueada, apagada ou no protetor — esperando você"
+            simbolo, texto = "lock", tr("Tela bloqueada, apagada ou no protetor — esperando você")
             cor = NSColor.systemGrayColor()
         elif not permissao:
-            simbolo, texto = "exclamationmark.triangle", "Sem permissão de Acessibilidade"
+            simbolo, texto = "exclamationmark.triangle", tr("Sem permissão de Acessibilidade")
             cor = NSColor.systemOrangeColor()
         elif r.movendo or time.time() - r.ultimo_manual >= espera:
-            simbolo, texto = "cursorarrow.motionlines", "Mexendo o mouse por você"
+            simbolo, texto = "cursorarrow.motionlines", tr("Mexendo o mouse por você")
             cor = NSColor.systemGreenColor()  # verde = funcionando
             self.mexendo_agora = True
         else:
             falta = max(0, int(espera - (time.time() - r.ultimo_manual)) + 1)
-            simbolo, texto = "cursorarrow", f"Ativo — começa após {falta}s parado"
+            simbolo, texto = "cursorarrow", tr("Ativo — começa após {n}s parado", n=falta)
             cor = None  # cor normal da barra (preto/branco)
+        self.texto_estado = texto
+        cinza = cor is not None and cor.isEqual_(NSColor.systemGrayColor())
         if simbolo != getattr(self, "simbolo", None):
             self.simbolo = simbolo
             if simbolo in ("cursorarrow", "cursorarrow.motionlines"):  # ligado: o próprio Greenbeard
                 img = glifo_greenbeard(movendo=simbolo == "cursorarrow.motionlines")
             else:
                 img = icone(simbolo, texto)
+            if img is not None and cor is not None:
+                # verde (mexendo) / laranja (sem permissão): cor pintada na imagem; parado/desligado: mais clarinho
+                img = esmaecer(img) if cinza else pintar(img, cor)
             if img is not None:
                 self.item.button().setImage_(img)
             else:
                 self.item.button().setTitle_("🖱")
+
         agora = time.time()
         passou = min(agora - self.ultima_atualizacao, 5)  # Mac dormindo não conta
         self.ultima_atualizacao = agora
@@ -830,7 +1109,6 @@ class App(NSObject):
         # só mexe na barra quando algo mudou (redesenhar a cada segundo gasta CPU à toa)
         if (simbolo, texto) != getattr(self, "ultimo_estado_botao", None):
             self.ultimo_estado_botao = (simbolo, texto)
-            botao.setContentTintColor_(cor)
             botao.setToolTip_(f"{NOME} — {texto}")
             botao.setAccessibilityLabel_(f"{NOME}: {texto}")  # para o VoiceOver
         if r.ligado and self.cfg["desligar_em"] > time.time():
@@ -839,7 +1117,7 @@ class App(NSObject):
         if estado_menu != getattr(self, "ultimo_estado_menu", None):
             self.ultimo_estado_menu = estado_menu
             self.status.setTitle_(texto)
-            self.toggle.setTitle_("Desativar" if r.ligado else "Ativar")
+            self.toggle.setTitle_(tr("Desativar" if r.ligado else "Ativar"))
             self.pausa.setHidden_(not r.ligado or pausado)
             self.ligar_por.setHidden_(not r.ligado)
             self.retomar.setHidden_(not (r.ligado and pausado))
@@ -860,6 +1138,17 @@ class App(NSObject):
         for it in self.itens_tempo:
             it.setState_(NSControlStateValueOn if it.tag() == espera else NSControlStateValueOff)
         self.login.setState_(NSControlStateValueOn if AGENTE.exists() else NSControlStateValueOff)
+        for it in self.itens_idioma:
+            it.setState_(NSControlStateValueOn if it.representedObject() == self.cfg["idioma"] else NSControlStateValueOff)
+        if self.versao_nova:
+            titulo = tr("Atualizar para a versão {v}…", v=self.versao_nova["versao"])
+            if self.item_atualizar.title() != titulo:
+                self.item_atualizar.setTitle_(titulo)
+        # procura atualização sozinha uma vez por dia (só avisa no menu, sem janela)
+        if time.time() - getattr(self, "ultima_busca", 0) > 86400:
+            self.ultima_busca = time.time()
+            threading.Thread(target=self.buscar_em_segundo_plano, args=(False,), daemon=True).start()
+        self.atualizar_painel()
 
     def applicationWillTerminate_(self, _):
         self.estatisticas.salvar()
@@ -1053,11 +1342,11 @@ class App(NSObject):
             for rotulo, seg, movs in self.estatisticas.ultimos_dias():
                 total += seg
                 it = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(
-                    f"{rotulo}: {formatar_duracao(seg)} · {movs} movimentos", None, "")
+                    tr("{rotulo}: {d} · {n} movimentos", rotulo=rotulo, d=formatar_duracao(seg), n=movs), None, "")
                 it.setEnabled_(False)
                 menu.addItem_(it)
             menu.addItem_(NSMenuItem.separatorItem())
-            soma = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(f"7 dias: {formatar_duracao(total)}", None, "")
+            soma = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("7 dias: {d}", d=formatar_duracao(total)), None, "")
             soma.setEnabled_(False)
             menu.addItem_(soma)
             return
@@ -1066,7 +1355,7 @@ class App(NSObject):
         menu.removeAllItems()
         frente = getattr(self, "nome_frente", None)
         if frente and frente not in self.cfg["apps_excluidos"]:
-            it = self.novo_item(menu, f"Adicionar “{frente}” (app da frente)", "adicionarExcluido:", "plus.circle")
+            it = self.novo_item(menu, tr("Adicionar “{app}” (app da frente)", app=frente), "adicionarExcluido:", "plus.circle")
             it.setRepresentedObject_(frente)
         if self.cfg["apps_excluidos"]:
             menu.addItem_(NSMenuItem.separatorItem())
@@ -1074,9 +1363,9 @@ class App(NSObject):
                 it = self.novo_item(menu, nome, "removerExcluido:")
                 it.setRepresentedObject_(nome)
                 it.setState_(NSControlStateValueOn)
-                it.setToolTip_("Clique para tirar da lista")
+                it.setToolTip_(tr("Clique para tirar da lista"))
         if menu.numberOfItems() == 0:
-            vazio = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Abra um app e volte aqui para adicioná-lo", None, "")
+            vazio = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(tr("Abra um app e volte aqui para adicioná-lo"), None, "")
             vazio.setEnabled_(False)
             menu.addItem_(vazio)
 
@@ -1126,6 +1415,303 @@ class App(NSObject):
         Quartz.CGRequestPostEventAccess()
         NSWorkspace.sharedWorkspace().openURL_(NSURL.URLWithString_(
             "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"))
+
+    # ───────── painel: a janelinha que abre ao clicar no ícone ─────────
+    # (fica dentro do App: o macOS chama os botões por seletor Objective-C, e só métodos da classe viram seletores)
+    def montar_painel(self):
+        # cabeçalho: logo, nome, estado e a chave grande de liga/desliga
+        logo = NSImageView.alloc().init()
+        app_instalado = "/Applications/Greenbeard.app"
+        logo.setImage_(NSWorkspace.sharedWorkspace().iconForFile_(app_instalado) if os.path.exists(app_instalado)
+                       else glifo_greenbeard(False))
+        _largura(logo, 30).heightAnchor().constraintEqualToConstant_(30).setActive_(True)
+        self.p_estado = _texto("", 11, 0.0, NSColor.secondaryLabelColor())
+        self.p_estado.setLineBreakMode_(4)
+        _largura(self.p_estado, 190)
+        self.p_chave = NSSwitch.alloc().init()
+        self.p_chave.setTarget_(self)
+        self.p_chave.setAction_("chavePainel:")
+        cabecalho = _pilha([logo, _pilha([_texto(NOME, 15, 0.6), self.p_estado], espaco=1), _espaco(), self.p_chave],
+                           vertical=False, espaco=10)
+        _largura(cabecalho, LARGURA_PAINEL - 28)
+        self.p_permissao = NSButton.buttonWithTitle_target_action_(
+            tr("⚠️  Dar permissão de Acessibilidade…"), self, "abrirPermissao:")
+        self.p_permissao.setContentTintColor_(NSColor.systemOrangeColor())
+
+        # hoje: presença e movimentos em números grandes
+        self.p_presenca = _texto("", 22, 0.6, NSColor.systemGreenColor())
+        self.p_movimentos = _texto("", 22, 0.6)
+        self.p_semana = _texto("", 10, 0.0, NSColor.secondaryLabelColor())
+
+        def numero(valor, nome):
+            return _pilha([valor, _texto(nome, 10, 0.0, NSColor.secondaryLabelColor())], espaco=0)
+        numeros = _pilha([numero(self.p_presenca, "de presença"), _espaco(), numero(self.p_movimentos, "movimentos")],
+                         vertical=False)
+        _largura(numeros, LARGURA_PAINEL - 48)
+        cartao_hoje = _cartao("Hoje", "chart.bar.fill", _pilha([numeros, self.p_semana], espaco=6))
+
+        # começar após X parado: slider grande
+        self.p_slider = NSSlider.sliderWithValue_minValue_maxValue_target_action_(
+            0, 0, len(TEMPOS) - 1, self, "sliderTempo:")
+        self.p_slider.setNumberOfTickMarks_(len(TEMPOS))
+        self.p_slider.setAllowsTickMarkValuesOnly_(True)
+        _largura(self.p_slider, LARGURA_PAINEL - 130)
+        self.p_valor_tempo = _texto("", 20, 0.6, NSColor.systemGreenColor())
+        self.p_valor_tempo.setAlignment_(2)
+        _largura(self.p_valor_tempo, 62)
+        cartao_tempo = _cartao("Começar após", "timer", _pilha([
+            _pilha([self.p_slider, self.p_valor_tempo], vertical=False, espaco=10),
+            _texto("Mexe depois desse tempo sem você usar o Mac.", 10, 0.0, NSColor.secondaryLabelColor())], espaco=4))
+
+        # pausar e desligar sozinho: botões segmentados
+        def segmentos(rotulos, acao, largura):
+            seg = NSSegmentedControl.segmentedControlWithLabels_trackingMode_target_action_(
+                [tr(r) for r in rotulos], 0, self, acao)
+            seg.setControlSize_(1)
+            return _largura(seg, largura)
+        self.p_pausa_txt = _texto("", 12, 0.5)
+        self.p_pausa_seg = segmentos([n for _m, n in PAUSAS_PAINEL], "pausaPainel:", LARGURA_PAINEL - 124)
+        self.p_retomar = NSButton.buttonWithTitle_target_action_(tr("Retomar"), self, "retomar:")
+        self.p_retomar.setControlSize_(1)
+        linha_pausa = _largura(_pilha([self.p_pausa_seg, _espaco(), self.p_retomar], vertical=False, espaco=6),
+                               LARGURA_PAINEL - 48)
+        cartao_pausa = _cartao("Pausar", "pause.circle.fill", _pilha([self.p_pausa_txt, linha_pausa], espaco=8))
+        self.p_desligar_txt = _texto("", 12, 0.5)
+        self.p_desligar_seg = segmentos([n for _h, n in DESLIGAR_PAINEL], "desligarPainel:", LARGURA_PAINEL - 48)
+        cartao_desligar = _cartao("Desligar sozinho", "hourglass", _pilha([self.p_desligar_txt, self.p_desligar_seg],
+                                                                         espaco=8))
+
+        # movimento: intensidade e opções
+        self.p_intensidade = segmentos([INTENSIDADES[k][0].split(" ")[0] for k in INTENSIDADES], "intensidadePainel:",
+                                       LARGURA_PAINEL - 48)
+        self.p_chaves = {}
+
+        def opcao(chave, simbolo, titulo):
+            sw = NSSwitch.alloc().init()
+            sw.setControlSize_(1)
+            sw.setTarget_(self)
+            sw.setAction_("opcaoPainel:")
+            sw.setIdentifier_(chave)
+            self.p_chaves[chave] = sw
+            linha = _pilha([_largura(_simbolo(simbolo, 12, NSColor.secondaryLabelColor()), 18), _texto(titulo, 12),
+                            _espaco(), sw], vertical=False, espaco=7)
+            return _largura(linha, LARGURA_PAINEL - 48)
+        cartao_mov = _cartao("Movimento", "cursorarrow.motionlines", _pilha([
+            self.p_intensidade,
+            opcao("halo", "circle.circle", "Círculo no cursor"),
+            opcao("manter_acordado", "sun.max", "Não deixar o Mac dormir"),
+            opcao("poupar_bateria", "battery.25", tr("Descansar com bateria < {n}%", n=LIMITE_BATERIA)),
+        ], espaco=7))
+
+        # rodapé
+        def botao(simbolo, dica, acao):
+            b = NSButton.buttonWithImage_target_action_(
+                NSImage.imageWithSystemSymbolName_accessibilityDescription_(simbolo, dica), self, acao)
+            b.setBordered_(False)
+            b.setToolTip_(tr(dica))
+            b.setSymbolConfiguration_(_config_simbolo(14))
+            b.setContentTintColor_(NSColor.secondaryLabelColor())
+            return b
+        rodape = _pilha([_texto(f"🏴‍☠️ {NOME} {VERSAO}", 10, 0.0, NSColor.tertiaryLabelColor()), _espaco(),
+                         botao("arrow.triangle.2.circlepath", "Procurar atualizações", "procurarAtualizacoes:"),
+                         botao("gearshape", "Ajustes", "menuAjustesPainel:"),
+                         botao("power", f"Sair do {NOME}", "terminate:")], vertical=False, espaco=12)
+        _largura(rodape, LARGURA_PAINEL - 28)
+
+        tudo = _pilha([cabecalho, self.p_permissao, cartao_hoje, cartao_tempo, cartao_pausa, cartao_desligar,
+                       cartao_mov, rodape], espaco=10)
+        tudo.setEdgeInsets_((14, 12, 12, 12))
+        _largura(tudo, LARGURA_PAINEL)
+        controlador = NSViewController.alloc().init()
+        controlador.setView_(tudo)
+        self.popover = NSPopover.alloc().init()
+        self.popover.setBehavior_(1)  # fecha ao clicar fora
+        self.popover.setAnimates_(True)
+        self.popover.setContentViewController_(controlador)
+
+    def atualizar_painel(self, forcar=False):
+        if getattr(self, "popover", None) is None or not (forcar or self.popover.isShown()):
+            return
+        r = self.robo
+        pausado = r.pausado()
+        self.p_chave.setState_(NSControlStateValueOn if r.ligado else NSControlStateValueOff)
+        self.p_estado.setStringValue_(self.texto_estado)
+        self.p_estado.setTextColor_(NSColor.systemGreenColor() if self.mexendo_agora else NSColor.secondaryLabelColor())
+        self.p_permissao.setHidden_(bool(r.permissao))
+        hoje = self.estatisticas.hoje()
+        self.p_presenca.setStringValue_(formatar_duracao(hoje.get("segundos", 0)))
+        self.p_movimentos.setStringValue_(str(int(hoje.get("movimentos", 0))))
+        semana = self.estatisticas.ultimos_dias(7)
+        self.p_semana.setStringValue_(tr("Últimos 7 dias: {d} · {n} movimentos",
+                                         d=formatar_duracao(sum(s for _r, s, _m in semana)),
+                                         n=sum(mv for _r, _s, mv in semana)))
+        espera = self.cfg["inatividade"]
+        self.p_slider.setIntegerValue_(min(range(len(TEMPOS)), key=lambda i: abs(TEMPOS[i] - espera)))
+        self.p_valor_tempo.setStringValue_(f"{espera} s" if espera < 60 else f"{espera // 60} min")
+        if pausado:
+            amanha = time.localtime(r.pausado_ate).tm_yday != time.localtime().tm_yday
+            self.p_pausa_txt.setStringValue_(tr("Pausado até amanhã {h}" if amanha else "Pausado até {h}",
+                                                h=time.strftime("%H:%M", time.localtime(r.pausado_ate))))
+        else:
+            self.p_pausa_txt.setStringValue_(tr("Funcionando" if r.ligado else "Desligado"))
+            self.p_pausa_seg.setSelectedSegment_(-1)
+        self.p_pausa_txt.setTextColor_(NSColor.systemOrangeColor() if pausado else NSColor.labelColor())
+        self.p_pausa_seg.setEnabled_(r.ligado)
+        self.p_retomar.setEnabled_(pausado)
+        desligar = self.cfg["desligar_em"]
+        if desligar > time.time():
+            self.p_desligar_txt.setStringValue_(tr("Desliga às {h}", h=time.strftime("%H:%M", time.localtime(desligar))))
+        else:
+            self.p_desligar_txt.setStringValue_(tr("Sem limite de tempo"))
+            self.p_desligar_seg.setSelectedSegment_(len(DESLIGAR_PAINEL) - 1)
+        self.p_desligar_seg.setEnabled_(r.ligado)
+        self.p_intensidade.setSelectedSegment_(list(INTENSIDADES).index(intensidade_atual(self.cfg)))
+        for chave, sw in self.p_chaves.items():
+            sw.setState_(NSControlStateValueOn if self.cfg[chave] else NSControlStateValueOff)
+        # o tamanho acompanha o conteúdo (ex.: o aviso de permissão aparece/some)
+        tamanho = self.popover.contentViewController().view().fittingSize()
+        if tamanho != self.popover.contentSize():
+            self.popover.setContentSize_(tamanho)
+
+    @protegido
+    def cliqueBarra_(self, _):
+        evento = NSApplication.sharedApplication().currentEvent()
+        if evento is not None and (evento.type() == 4 or evento.modifierFlags() & (1 << 18)):  # direito / control
+            self.mostrar_menu()
+            return
+        if getattr(self, "popover", None) is None:
+            self.montar_painel()
+        if self.popover.isShown():
+            self.popover.performClose_(None)
+            return
+        self.atualizar_painel(forcar=True)
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+        self.popover.showRelativeToRect_ofView_preferredEdge_(self.item.button().bounds(), self.item.button(), 1)
+
+    def mostrar_menu(self):
+        if getattr(self, "popover", None) is not None and self.popover.isShown():
+            self.popover.performClose_(None)
+        self.item.setMenu_(self.menu)
+        self.item.button().performClick_(None)  # abre o menu completo (espera fechar)
+        self.item.setMenu_(None)
+
+    @protegido
+    def chavePainel_(self, _):
+        self.alternar_(None)
+
+    @protegido
+    def sliderTempo_(self, slider):
+        seg = TEMPOS[int(round(slider.doubleValue()))]
+        if seg != self.cfg["inatividade"]:
+            self.cfg["inatividade"] = seg
+            salvar_config(self.cfg)
+            self.atualizar_(None)
+
+    @protegido
+    def pausaPainel_(self, seg):
+        minutos = PAUSAS_PAINEL[seg.selectedSegment()][0]
+        if minutos:
+            self.definir_pausa(time.time() + minutos * 60)
+        else:
+            self.pausarAteAmanha_(None)
+
+    @protegido
+    def desligarPainel_(self, seg):
+        horas = DESLIGAR_PAINEL[seg.selectedSegment()][0]
+        self.cfg["desligar_em"] = int(time.time() + horas * 3600) if horas else 0
+        salvar_config(self.cfg)
+        log(f"vai desligar sozinho em {horas} h" if horas else "sem limite de tempo")
+        self.atualizar_(None)
+
+    @protegido
+    def intensidadePainel_(self, seg):
+        self.cfg["intensidade"] = list(INTENSIDADES)[seg.selectedSegment()]
+        salvar_config(self.cfg)
+        self.atualizar_(None)
+
+    @protegido
+    def opcaoPainel_(self, sw):
+        chave = str(sw.identifier())
+        self.cfg[chave] = sw.state() == NSControlStateValueOn
+        salvar_config(self.cfg)
+        self.atualizar_(None)
+
+    @protegido
+    def menuAjustesPainel_(self, botao):
+        self.raiz_ajustes.submenu().popUpMenuPositioningItem_atLocation_inView_(
+            None, NSMakePoint(0, botao.bounds().size.height + 4), botao)
+
+    # ───────── idioma e atualizações ─────────
+    @protegido
+    def escolherIdioma_(self, item):
+        escolha = str(item.representedObject())
+        if escolha == self.cfg["idioma"]:
+            return
+        antes = IDIOMA
+        self.cfg["idioma"] = escolha
+        salvar_config(self.cfg)
+        log(f"idioma: {escolha}")
+        if escolher_idioma(self.cfg) != antes:  # o menu é montado na abertura: reabre já no idioma novo
+            reabrir_depois_de_fechar()
+            NSApplication.sharedApplication().terminate_(None)
+        self.atualizar_(None)
+
+    @protegido
+    def procurarAtualizacoes_(self, _):
+        if getattr(self, "popover", None) is not None and self.popover.isShown():
+            self.popover.performClose_(None)
+        threading.Thread(target=self.buscar_em_segundo_plano, args=(True,), daemon=True).start()
+
+    @objc.python_method
+    def buscar_em_segundo_plano(self, avisar):
+        with objc.autorelease_pool():
+            achou = buscar_ultima_versao()
+        AppHelper.callAfter(self.resultado_da_busca, achou, avisar)
+
+    @objc.python_method
+    def alerta(self, titulo, texto, botoes):
+        from AppKit import NSAlert
+        NSApplication.sharedApplication().activateIgnoringOtherApps_(True)
+        a = NSAlert.alloc().init()
+        a.setMessageText_(titulo)
+        a.setInformativeText_(texto)
+        for b in botoes:
+            a.addButtonWithTitle_(b)
+        return a.runModal() - 1000  # 0 = primeiro botão
+
+    @objc.python_method
+    def resultado_da_busca(self, achou, avisar):
+        if achou is None:
+            if avisar:
+                self.alerta(tr("Não consegui procurar atualizações"), tr("Confira a internet e tente de novo."), [tr("OK")])
+            return
+        nova = versao_numeros(achou["versao"]) > versao_numeros(VERSAO)
+        self.versao_nova = achou if nova else None
+        self.atualizar_(None)
+        if not avisar:
+            return
+        if not nova:
+            self.alerta(tr("O {nome} está atualizado", nome=NOME),
+                        tr("Você está na versão mais nova ({v}).", v=VERSAO), [tr("OK")])
+            return
+        escolha = self.alerta(tr("Nova versão do {nome}: {v}", nome=NOME, v=achou["versao"]),
+                              tr("Você tem a {atual}. Atualizar agora? O {nome} fecha e abre de novo sozinho.",
+                                 atual=VERSAO, nome=NOME),
+                              [tr("Atualizar agora"), tr("Depois"), tr("Ver novidades")])
+        if escolha == 0:
+            log(f"atualizando para {achou['versao']}")
+            threading.Thread(target=self.baixar_e_instalar, args=(achou,), daemon=True).start()
+        elif escolha == 2 and achou["notas"]:
+            NSWorkspace.sharedWorkspace().openURL_(NSURL.URLWithString_(achou["notas"]))
+
+    @objc.python_method
+    def baixar_e_instalar(self, achou):
+        with objc.autorelease_pool():
+            ok = instalar_atualizacao(achou["pacote"])
+        if not ok:
+            AppHelper.callAfter(self.alerta, tr("Não consegui baixar a atualização"),
+                                tr("Confira a internet e tente de novo."), [tr("OK")])
+        # se deu certo, o instalador novo fecha este app e abre a versão nova
 
 
 def ja_esta_rodando():

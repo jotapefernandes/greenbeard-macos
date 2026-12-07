@@ -6,8 +6,31 @@
 #   mudar (aí o macOS pede a permissão de novo). Para forçar: ./instalar.sh --refazer-app
 # - LaunchAgent: abre quando você liga o Mac e reabre sozinho se travar (mas não se você escolher Sair).
 # - Na primeira vez, migra tudo do antigo "Mouse" (ajustes, estatísticas, registro) e remove o Mouse.app.
+#
+# Instalar direto do GitHub (um comando no Terminal):
+#   curl -fsSL https://raw.githubusercontent.com/jotapefernandes/greenbeard-macos/main/instalar.sh | bash
 set -e
-ORIGEM="$(cd "$(dirname "$0")" && pwd)"
+ORIGEM="$(cd "$(dirname "$0")" 2>/dev/null && pwd || pwd)"
+
+# Rodando pela internet (sem os arquivos do projeto ao lado): baixa a última versão e instala a partir dela
+if [ ! -f "$ORIGEM/codigo/greenbeard.py" ]; then
+  REPO="jotapefernandes/greenbeard-macos"
+  echo "🏴‍☠️ Greenbeard — baixando a última versão / downloading the latest version…"
+  if ! xcode-select -p >/dev/null 2>&1; then
+    echo "Precisa das Ferramentas de Linha de Comando da Apple (grátis). A janela de instalação vai abrir:"
+    echo "Apple Command Line Tools are required (free). The installer window will open:"
+    xcode-select --install 2>/dev/null || true
+    echo "Quando terminar, rode este comando de novo. / When it finishes, run this command again."
+    exit 1
+  fi
+  PACOTE="$(curl -fsSL -A Greenbeard-installer "https://api.github.com/repos/$REPO/releases/latest" \
+            | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["tarball_url"])' 2>/dev/null \
+            || echo "https://github.com/$REPO/archive/refs/heads/main.tar.gz")"
+  PASTA="$(mktemp -d -t greenbeard)"
+  curl -fsSL -A Greenbeard-installer -o "$PASTA/pacote.tar.gz" "$PACOTE"
+  tar -xzf "$PASTA/pacote.tar.gz" -C "$PASTA"
+  exec /bin/bash "$(ls -d "$PASTA"/*/ | head -1)instalar.sh"
+fi
 SUPORTE="$HOME/Library/Application Support/Greenbeard"
 APP="/Applications/Greenbeard.app"
 ROTULO="local.greenbeard"
@@ -47,7 +70,8 @@ fi
 # 2) Fecha a versão que está rodando e copia o programa
 PID="$(cat "$SUPORTE/mouse.pid" 2>/dev/null || true)"
 [ -n "$PID" ] && kill "$PID" 2>/dev/null || true
-sleep 0.5
+# espera a cópia antiga fechar de verdade (senão a nova acha que "já está rodando" e sai)
+for _ in $(seq 1 50); do { [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; } || break; sleep 0.1; done
 mkdir -p "$SUPORTE"
 cp "$ORIGEM/codigo/greenbeard.py" "$SUPORTE/greenbeard.py"
 mkdir -p "$SUPORTE/barra"
@@ -104,5 +128,7 @@ cat > "$AGENTE" <<PLIST
 </plist>
 PLIST
 launchctl bootout "$UID_GUI/$ROTULO" 2>/dev/null || true
+PID="$(cat "$SUPORTE/mouse.pid" 2>/dev/null || true)"
+for _ in $(seq 1 50); do { [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; } || break; sleep 0.1; done
 launchctl bootstrap "$UID_GUI" "$AGENTE" 2>/dev/null || { sleep 2; launchctl bootstrap "$UID_GUI" "$AGENTE"; }
 echo "Greenbeard $VERSAO instalado e rodando."

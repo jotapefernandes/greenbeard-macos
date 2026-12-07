@@ -107,7 +107,14 @@ def finalizar():
     confere(resultado.get("excluido_lista") == (1, 1, []), f"adiciona e remove app da lista {resultado.get('excluido_lista')}")
     confere("Mexendo" in (resultado.get("mexendo") or ""), f"estado mexendo: {resultado.get('mexendo')!r}")
     confere(resultado.get("halo"), "círculo verde aparece enquanto mexe")
-    confere(resultado.get("glifo"), "ícone do Greenbeard (template) na barra enquanto mexe")
+    confere(resultado.get("glifo"), "ícone do Greenbeard verde (pintado) na barra enquanto mexe")
+    confere(resultado.get("sem_tinta") and resultado.get("verde_pintado"), "ícone sem tinta no botão; verde pintado na imagem (visível na barra escura)")
+    confere(resultado.get("clique"), "clicar no ícone abre o painel (pelo macOS, sem travar)")
+    confere(resultado.get("painel") == (30, True, True, 0, True, True, True, True), f"painel: {resultado.get('painel')}")
+    confere(resultado.get("desligado"), "desligado: ícone clarinho e template, sem tinta")
+    confere(resultado.get("atualizacao") == (True, True, 3), f"procurar atualizações: {resultado.get('atualizacao')}")
+    ing = resultado.get("ingles") or ("?", ["?"])
+    confere(ing[0] == "en" and not ing[1], f"interface toda em inglês quando escolhido (sobrou: {ing[1][:8]})")
     if "halo_tamanho" in resultado:
         a, b = resultado["halo_tamanho"]
         confere(a == b, f"círculo com o tamanho escolhido ({a} = {b})")
@@ -134,6 +141,18 @@ def teste_estatisticas():
 
 
 EXTRAS.append(("estatísticas", teste_estatisticas))
+
+
+def teste_seletores():
+    """Toda ação de botão/menu do App precisa existir como seletor Objective-C (senão o app trava no clique)."""
+    import re
+    fonte = Path(sys.argv[1]).read_text()
+    acoes = set(re.findall(r'"([A-Za-z]+:)"', fonte)) - {"terminate:"}  # terminate: é do próprio macOS
+    faltando = sorted(a for a in acoes if not m.App.instancesRespondToSelector_(a.encode()))
+    confere(not faltando, f"todas as {len(acoes)} ações existem para o macOS chamar (faltando: {faltando})")
+
+
+EXTRAS.append(("seletores", teste_seletores))
 
 
 def teste_icones_barra():
@@ -236,7 +255,7 @@ class Teste(m.App):
             self.atualizar_(None)
             resultado["status"] = self.status.title()
             resultado["imagem"] = self.item.button().image() is not None
-            itens = [i for i in self.item.menu().itemArray()]
+            itens = [i for i in self.menu.itemArray()]
             resultado["itens"] = [i.title() for i in itens if not i.isHidden() and i.title()]
             # aciona todos os itens clicáveis do menu (e submenus) duas vezes, para voltar ao estado original
             def todos(menu):
@@ -245,9 +264,9 @@ class Teste(m.App):
                         yield from todos(i.submenu())
                     elif i.action() and i.target() is self:
                         yield i
-            for i in list(todos(self.item.menu())):
+            for i in list(todos(self.menu)):
                 nome = i.action()
-                if nome in ("abrirPermissao:", "abrirLog:", "abrirPasta:"):
+                if nome in ("abrirPermissao:", "abrirLog:", "abrirPasta:", "escolherIdioma:", "procurarAtualizacoes:"):
                     continue
                 getattr(self, nome.replace(":", "_"))(i)
                 self.atualizar_(None)
@@ -291,9 +310,84 @@ class Teste(m.App):
             self.atualizar_(None)
             self.seguirCursor_(None)
             resultado["mexendo"] = self.status.title()
-            resultado["glifo"] = self.item.button().image() is not None and self.item.button().image().isTemplate()
+            resultado["glifo"] = self.item.button().image() is not None and not self.item.button().image().isTemplate()
             resultado["halo"] = bool(self.halo.isVisible())
             resultado["halo_tamanho"] = (self.halo.frame().size.width, self.cfg["tamanho_halo"])
+            # ícone visível no macOS 26: nada de tinta no botão (some na barra escura)
+            resultado["sem_tinta"] = self.item.button().contentTintColor() is None
+            resultado["verde_pintado"] = not self.item.button().image().isTemplate()
+            # clique de verdade no ícone, pelo caminho do macOS (seletor), abre o painel
+            from AppKit import NSApplication as _NSApp
+            enviado = _NSApp.sharedApplication().sendAction_to_from_("cliqueBarra:", self, self.item.button())
+            resultado["clique"] = bool(enviado) and getattr(self, "popover", None) is not None and self.popover.isShown()
+            self.p_slider.setIntegerValue_(2)
+            self.sliderTempo_(self.p_slider)
+            p_tempo = self.cfg["inatividade"]
+            self.p_pausa_seg.setSelectedSegment_(0)
+            self.pausaPainel_(self.p_pausa_seg)
+            p_pausa = self.robo.pausado() and "Pausado" in self.p_pausa_txt.stringValue()
+            self.retomar_(None)
+            self.p_desligar_seg.setSelectedSegment_(0)
+            self.desligarPainel_(self.p_desligar_seg)
+            p_desl = self.cfg["desligar_em"] > time.time() and "Desliga às" in self.p_desligar_txt.stringValue()
+            self.p_desligar_seg.setSelectedSegment_(4)
+            self.desligarPainel_(self.p_desligar_seg)
+            self.p_intensidade.setSelectedSegment_(1)
+            self.intensidadePainel_(self.p_intensidade)
+            p_int = self.cfg["intensidade"] == "leve"
+            sw = self.p_chaves["halo"]
+            sw.setState_(0)
+            self.opcaoPainel_(sw)
+            p_halo = self.cfg["halo"] is False
+            sw.setState_(1)
+            self.opcaoPainel_(sw)
+            resultado["painel"] = (p_tempo, p_pausa, p_desl, self.cfg["desligar_em"], p_int, p_halo,
+                                   bool(self.p_presenca.stringValue()), self.popover.contentSize().height > 300)
+            self.popover.close()
+            # desligado: ícone apagado pelo próprio macOS (visível), sem tinta
+            self.robo.ligado = False
+            self.atualizar_(None)
+            img = self.item.button().image()
+            resultado["desligado"] = img.isTemplate() and self.item.button().contentTintColor() is None
+            # atualizações (sem internet: busca e alerta simulados)
+            alertas = []
+            self.alerta = lambda titulo, texto, botoes: (alertas.append(titulo), 1)[1]  # escolhe "Depois"
+            self.resultado_da_busca({"versao": "99.0", "notas": "", "pacote": "x"}, True)
+            nova = self.versao_nova is not None and "99.0" in self.item_atualizar.title()
+            self.resultado_da_busca({"versao": m.VERSAO, "notas": "", "pacote": "x"}, True)
+            self.resultado_da_busca(None, True)
+            resultado["atualizacao"] = (nova, self.versao_nova is None, len(alertas))
+            # inglês: monta outro app com idioma "en" e procura texto em português na interface
+            m.ARQUIVO_CONFIG.write_text('{"idioma": "en"}')
+            outro = Teste.alloc().init()
+            outro.applicationDidFinishLaunching_(None)
+            outro.robo.ligado = False
+            outro.atualizar_(None)
+            outro.montar_painel()
+            outro.atualizar_painel(True)
+            textos = []
+            def menus(mn):
+                for i in mn.itemArray():
+                    textos.append(i.title())
+                    if i.submenu() is not None:
+                        menus(i.submenu())
+            outro.menuNeedsUpdate_(outro.sub_semana)
+            menus(outro.menu)
+            def vistas(v):
+                if hasattr(v, "stringValue") and v.isKindOfClass_(m.NSTextField):
+                    textos.append(v.stringValue())
+                if v.isKindOfClass_(m.NSSegmentedControl):
+                    textos.extend(v.labelForSegment_(i) for i in range(v.segmentCount()))
+                if v.isKindOfClass_(m.NSButton):
+                    textos.append(v.title())
+                for sub in v.subviews():
+                    vistas(sub)
+            vistas(outro.popover.contentViewController().view())
+            import re as _re
+            pt = [x for x in textos if x and _re.search(r"[ãõçáéíóúêâ]| de | do | da |Hoje|Ajustes|Pausar|Desligar", x)
+                  and "Português" not in x]
+            resultado["ingles"] = (m.IDIOMA, pt)
+            m.IDIOMA = "pt"
         except Exception:
             resultado["erro"] = traceback.format_exc()
         finalizar()

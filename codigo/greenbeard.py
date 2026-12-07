@@ -10,7 +10,7 @@ com bateria baixa, com um app da lista "não mexer" na frente, ou enquanto você
 segura um botão do mouse. Instalado por instalar.sh; testado por testes/teste_app.py.
 """
 
-VERSAO = "4.2"
+VERSAO = "4.3"
 NOME = "Greenbeard"
 
 import fcntl
@@ -77,6 +77,9 @@ ARQUIVO_CONFIG = Path.home() / "Library/Application Support/Greenbeard/config.js
 ARQUIVO_ESTATISTICAS = Path.home() / "Library/Application Support/Greenbeard/estatisticas.json"
 ROTULO = "local.greenbeard"
 REPOSITORIO = "jotapefernandes/greenbeard-macos"  # de onde vêm as atualizações (repositório público)
+PASTA_SISTEMA = Path("/Library/Application Support/Greenbeard")  # programa protegido (root, só leitura)
+ATUALIZADOR = PASTA_SISTEMA / "atualizar.sh"  # baixa, confere a assinatura e instala (como administrador)
+CURL = ["/usr/bin/curl", "--proto", "=https", "--tlsv1.2", "-fsSL", "-A", "Greenbeard-updater"]
 AGENTE = Path.home() / f"Library/LaunchAgents/{ROTULO}.plist"
 TEMPOS = [5, 15, 30, 60, 120, 300]   # opções de "começar após X parado"
 PADRAO = {"ligado": True, "inatividade": 5, "pediu_permissao": False, "manter_acordado": True, "discreto": False, "halo": True, "intensidade": "", "horario": "sempre", "pausado_ate": 0, "poupar_bateria": True, "cor_halo": "verde", "tamanho_halo": 56, "desligar_em": 0, "apps_excluidos": [], "idioma": "auto"}
@@ -155,7 +158,9 @@ EN = {
     "Atualizar agora": "Update now", "Depois": "Later", "Ver novidades": "See what's new", "OK": "OK",
     "Não consegui procurar atualizações": "Couldn't check for updates",
     "Confira a internet e tente de novo.": "Check your internet connection and try again.",
-    "Não consegui baixar a atualização": "Couldn't download the update",
+    "Não consegui baixar a atualização": "Couldn't install the update",
+    "O {nome} precisa da senha de administrador para instalar a atualização.":
+        "{nome} needs an administrator password to install the update.",
     "O {nome} vai reabrir no novo idioma.": "{nome} will reopen in the new language.",
 }
 
@@ -503,38 +508,47 @@ def versao_numeros(v):
     return tuple(int(n) for n in re.findall(r"\d+", str(v))[:3]) or (0,)
 
 
-def buscar_ultima_versao():
-    """Última versão publicada no GitHub: {'versao', 'notas', 'pacote'} ou None (sem internet etc.)."""
+def ler_release(dados):
+    """Da resposta do GitHub, só aceita uma versão com pacote E assinatura publicados no repositório oficial."""
+    import re
     try:
-        saida = subprocess.run(
-            ["/usr/bin/curl", "-fsSL", "-m", "15", "-A", "Greenbeard-updater",
-             "-H", "Accept: application/vnd.github+json",
-             f"https://api.github.com/repos/{REPOSITORIO}/releases/latest"],
-            capture_output=True, timeout=20).stdout
-        dados = json.loads(saida)
-        return {"versao": str(dados["tag_name"]).lstrip("v"), "notas": dados.get("html_url", ""),
-                "pacote": dados["tarball_url"]}
+        versao = str(dados["tag_name"]).lstrip("v")
+        if not re.fullmatch(r"\d+(\.\d+){0,2}", versao):
+            return None
+        base = f"https://github.com/{REPOSITORIO}/"
+        nomes = {a.get("name"): str(a.get("browser_download_url", "")) for a in dados.get("assets", [])}
+        pacote = nomes.get(f"greenbeard-{versao}.tar.gz", "")
+        if not (pacote.startswith(base) and nomes.get(f"greenbeard-{versao}.tar.gz.sig", "").startswith(base)):
+            return None
+        notas = str(dados.get("html_url", ""))
+        return {"versao": versao, "notas": notas if notas.startswith(base) else ""}
+    except (KeyError, TypeError, AttributeError):
+        return None
+
+
+def buscar_ultima_versao():
+    """Última versão assinada publicada no GitHub: {'versao', 'notas'} ou None (sem internet etc.)."""
+    try:
+        saida = subprocess.run(CURL + ["-m", "15", "-H", "Accept: application/vnd.github+json",
+                                       f"https://api.github.com/repos/{REPOSITORIO}/releases/latest"],
+                               capture_output=True, timeout=20).stdout
+        return ler_release(json.loads(saida))
     except Exception as e:
         log(f"não consegui procurar atualização: {e!r}")
         return None
 
 
-def instalar_atualizacao(pacote):
-    """Baixa a versão nova e roda o instalador dela, desligado deste processo (ele fecha e reabre o app)."""
-    import tempfile
-    pasta = Path(tempfile.mkdtemp(prefix="greenbeard-"))
-    arquivo = pasta / "pacote.tar.gz"
-    baixou = subprocess.run(["/usr/bin/curl", "-fsSL", "-m", "120", "-A", "Greenbeard-updater", "-o", str(arquivo),
-                             pacote], capture_output=True).returncode == 0
-    if not baixou or subprocess.run(["/usr/bin/tar", "-xzf", str(arquivo), "-C", str(pasta)]).returncode != 0:
+def rodar_atualizador():
+    """Pede a senha de administrador (janela do macOS) e roda o atualizador protegido, que baixa a versão nova,
+    confere a assinatura e instala. True se instalou."""
+    if not ATUALIZADOR.exists():
         return False
-    instaladores = sorted(pasta.glob("*/instalar.sh"))
-    if not instaladores:
-        return False
-    with open(ARQUIVO_LOG, "a") as saida_log:
-        subprocess.Popen(["/bin/bash", str(instaladores[0])], cwd=str(instaladores[0].parent),
-                         stdout=saida_log, stderr=saida_log, start_new_session=True)
-    return True
+    script = ('do shell script "/bin/bash " & quoted form of "' + str(ATUALIZADOR) + '" '
+              'with administrator privileges with prompt "' + tr("O {nome} precisa da senha de administrador "
+                                                                "para instalar a atualização.", nome=NOME) + '"')
+    r = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, text=True)
+    log("atualizador: " + (r.stdout or r.stderr).strip()[-300:])
+    return r.returncode == 0
 
 
 def reabrir_depois_de_fechar():
@@ -1707,17 +1721,24 @@ class App(NSObject):
     @objc.python_method
     def baixar_e_instalar(self, achou):
         with objc.autorelease_pool():
-            ok = instalar_atualizacao(achou["pacote"])
-        if not ok:
-            AppHelper.callAfter(self.alerta, tr("Não consegui baixar a atualização"),
-                                tr("Confira a internet e tente de novo."), [tr("OK")])
-        # se deu certo, o instalador novo fecha este app e abre a versão nova
+            ok = rodar_atualizador()
+        AppHelper.callAfter(self.depois_de_atualizar, ok)
+
+    @objc.python_method
+    def depois_de_atualizar(self, ok):
+        if ok:  # reabre já na versão nova
+            reabrir_depois_de_fechar()
+            NSApplication.sharedApplication().terminate_(None)
+        else:
+            self.alerta(tr("Não consegui baixar a atualização"),
+                        tr("Confira a internet e tente de novo."), [tr("OK")])
 
 
 def ja_esta_rodando():
     """Só uma cópia do Greenbeard por vez (abrir de novo não cria um segundo ícone)."""
     global _trava
     ARQUIVO_CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    os.chmod(ARQUIVO_CONFIG.parent, 0o700)  # ajustes, estatísticas e PID: só você lê
     _trava = open(ARQUIVO_CONFIG.parent / "mouse.lock", "w")
     try:
         fcntl.flock(_trava, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -1728,6 +1749,7 @@ def ja_esta_rodando():
 
 
 if __name__ == "__main__":
+    os.umask(0o077)  # tudo o que o Greenbeard cria (registro, ajustes) fica só para você
     if ja_esta_rodando():
         log("já estava rodando; esta cópia saiu")
         raise SystemExit(0)

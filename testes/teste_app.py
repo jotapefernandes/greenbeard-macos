@@ -155,6 +155,25 @@ def teste_seletores():
 EXTRAS.append(("seletores", teste_seletores))
 
 
+def teste_release():
+    """Só aceita atualização com pacote E assinatura do repositório oficial, e versão bem formada."""
+    base = f"https://github.com/{m.REPOSITORIO}/releases/download/v9.9/"
+    boa = {"tag_name": "v9.9", "html_url": f"https://github.com/{m.REPOSITORIO}/releases/tag/v9.9",
+           "assets": [{"name": "greenbeard-9.9.tar.gz", "browser_download_url": base + "greenbeard-9.9.tar.gz"},
+                      {"name": "greenbeard-9.9.tar.gz.sig", "browser_download_url": base + "greenbeard-9.9.tar.gz.sig"}]}
+    confere((m.ler_release(boa) or {}).get("versao") == "9.9", "aceita release assinada do repositório oficial")
+    sem_sig = dict(boa, assets=boa["assets"][:1])
+    confere(m.ler_release(sem_sig) is None, "recusa release sem assinatura")
+    outro = dict(boa, assets=[dict(a, browser_download_url=a["browser_download_url"].replace(m.REPOSITORIO, "x/y"))
+                              for a in boa["assets"]])
+    confere(m.ler_release(outro) is None, "recusa pacote de outro repositório")
+    confere(m.ler_release(dict(boa, tag_name="v9.9; rm -rf /")) is None, "recusa versão com texto estranho")
+    confere(m.ler_release({"lixo": 1}) is None and m.ler_release(None) is None, "resposta quebrada não derruba o app")
+
+
+EXTRAS.append(("release", teste_release))
+
+
 def teste_icones_barra():
     """Os PNGs oficiais da barra carregam como template 18×18 com versão Retina."""
     from pathlib import Path

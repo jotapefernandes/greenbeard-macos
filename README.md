@@ -14,7 +14,7 @@
   <img alt="macOS 12+" src="https://img.shields.io/badge/macOS-12%2B-black?logo=apple">
   <img alt="Python 3.9" src="https://img.shields.io/badge/Python-3.9-3776AB?logo=python&logoColor=white">
   <img alt="PyObjC" src="https://img.shields.io/badge/PyObjC-AppKit%20%7C%20Quartz-2ea44f">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-4.2-2ea44f">
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-4.3-2ea44f">
 </p>
 
 ---
@@ -74,7 +74,7 @@ Abra o **Terminal** e cole:
 curl -fsSL https://raw.githubusercontent.com/jotapefernandes/greenbeard-macos/main/instalar.sh | bash
 ```
 
-O instalador baixa a última versão e cria o `Greenbeard.app` em Aplicativos. Ele também faz o app abrir junto com o Mac. Se faltarem as Ferramentas de Linha de Comando da Apple (grátis), ele abre a instalação delas: depois é só rodar o comando de novo.
+O instalador baixa a última versão, confere a assinatura dela e cria o `Greenbeard.app` em Aplicativos. Ele pede a senha de administrador do Mac uma vez, porque o programa fica numa pasta protegida do sistema (veja [Segurança](#segurança)). Ele também faz o app abrir junto com o Mac. Se faltarem as Ferramentas de Linha de Comando da Apple (grátis), ele abre a instalação delas: depois é só rodar o comando de novo.
 
 Depois, em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**, ligue o **Greenbeard**. Isso só é preciso uma vez.
 
@@ -86,7 +86,7 @@ curl -fsSL https://raw.githubusercontent.com/jotapefernandes/greenbeard-macos/ma
 
 ### Atualizações
 
-Clique em **Procurar atualizações** (o ícone de setas no rodapé do painel ou no menu do botão direito). Se houver versão nova, o Greenbeard baixa, instala e reabre sozinho, sem pedir a permissão de novo. Ele também confere uma vez por dia e avisa no menu.
+Clique em **Procurar atualizações** (o ícone de setas no rodapé do painel ou no menu do botão direito). Se houver versão nova, o Greenbeard pede a senha de administrador, baixa, confere a assinatura, instala e reabre sozinho. A permissão de Acessibilidade continua valendo. Ele também confere uma vez por dia e avisa no menu.
 
 ### Idioma / Language
 
@@ -98,7 +98,8 @@ O Greenbeard fala **português** e **inglês** e segue o idioma do Mac. Para tro
 
 ```
 Greenbeard.app  (só um lançador nativo em C + o ícone)
-   └─ inicia  ~/Library/Application Support/Greenbeard/venv/bin/python greenbeard.py
+   └─ confere que os arquivos são do sistema (root) e ninguém mais pode alterá-los
+   └─ inicia  /Library/Application Support/Greenbeard/venv/bin/python -I greenbeard.py
                  ├─ barra de menus (NSStatusItem, sem Dock)
                  ├─ robô em segundo plano (CGEventPost para mexer o cursor)
                  └─ círculo em volta do cursor (janela transparente)
@@ -110,8 +111,22 @@ O programa fica **fora** do `.app`. Assim, uma atualização do código não mex
 | Onde | O quê |
 |---|---|
 | `/Applications/Greenbeard.app` | lançador + ícone (não mova nem apague: o macOS pediria a permissão de novo) |
-| `~/Library/Application Support/Greenbeard/` | `greenbeard.py`, `barra/` (ícones), `config.json`, `estatisticas.json`, `venv/` |
+| `/Library/Application Support/Greenbeard/` | `greenbeard.py`, `barra/` (ícones), `venv/`, `atualizar.sh` (do sistema, só o administrador altera) |
+| `~/Library/Application Support/Greenbeard/` | `config.json`, `estatisticas.json` (só o seu usuário lê) |
 | `~/Library/Logs/Greenbeard.log` | registro |
+
+## Segurança
+
+O Greenbeard tem a permissão de **Acessibilidade**, que deixa mexer no mouse e no teclado. Por isso ele se protege para que outro programa não pegue carona nela:
+
+- **Arquivos protegidos.** O programa, o Python e os ícones ficam em `/Library/Application Support/Greenbeard`, de propriedade do sistema. O lançador do app confere isso antes de abrir e se recusa a rodar se algo puder ser alterado por um usuário comum.
+- **Ambiente limpo.** O lançador abre o Python em modo isolado (`-I`), com `PATH` fixo e sem herdar variáveis que poderiam injetar código.
+- **Atualizações assinadas.** Cada versão publicada é assinada com uma chave ed25519. O instalador e o botão de atualizar baixam só por HTTPS, conferem a assinatura com a chave pública embutida em `atualizar.sh` e recusam pacotes alterados ou versões mais antigas.
+- **App assinado** com o *hardened runtime* do macOS.
+- **Dados privados.** Configuração, estatísticas e o registro só podem ser lidos pelo seu usuário.
+- **Sem rede além do GitHub.** O único acesso à internet é a consulta da última versão em `api.github.com` e o download dela.
+
+Achou um problema de segurança? Abra uma *issue* no GitHub.
 
 ## Pastas do projeto
 
@@ -121,7 +136,8 @@ icone/       AppIcon.icns + AppIcon.iconset · barra/ (ícones da barra) · fant
              montar_barra.py (gera o ícone "parado" da barra)
 arte/        arte original, mockups e o prompt usado para criá-la
 testes/      teste_app.py (teste automático, não mexe no cursor de verdade)
-instalar.sh · desinstalar.sh · rodada.sh
+versoes/     o programa como ficou em cada rodada de melhoria, ícones e artes antigas
+instalar.sh · desinstalar.sh · atualizar.sh · rodada.sh · publicar.sh
 ```
 
 ## Desenvolvimento
@@ -133,7 +149,14 @@ instalar.sh · desinstalar.sh · rodada.sh
 Para rodar só o teste:
 
 ```bash
-"$HOME/Library/Application Support/Greenbeard/venv/bin/python" testes/teste_app.py codigo/greenbeard.py
+"/Library/Application Support/Greenbeard/venv/bin/python" testes/teste_app.py codigo/greenbeard.py
+testes/teste_assinatura.sh
+```
+
+Para publicar uma versão (assina com `~/.ssh/greenbeard_release`):
+
+```bash
+./publicar.sh
 ```
 
 `./instalar.sh --refazer-app` força o app a ser refeito (aí é preciso dar a permissão de novo).
@@ -151,3 +174,4 @@ Para rodar só o teste:
 | 4.0.1 | Corrige o travamento ao clicar no ícone da barra |
 | 4.1 | Volta às funções originais, agora num painel com cartões; ícone visível na barra escura do macOS 26 |
 | 4.2 | Português e inglês (automático pelo idioma do Mac), botão de procurar atualizações e instalação com um comando |
+| 4.3 | Segurança: programa em pasta protegida do sistema, lançador que confere os arquivos, atualizações assinadas e dados privados |

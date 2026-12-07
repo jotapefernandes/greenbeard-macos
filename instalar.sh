@@ -1,21 +1,46 @@
 #!/bin/bash
 # Instala/atualiza o Greenbeard.
-# - O programa (codigo/greenbeard.py) fica em ~/Library/Application Support/Greenbeard: atualizar ele NÃO mexe
-#   no app, então a permissão de Acessibilidade continua valendo.
-# - /Applications/Greenbeard.app (só barra de menus, sem Dock) só é refeito se não existir ou se o lançador/ícone
-#   mudar (aí o macOS pede a permissão de novo). Para forçar: ./instalar.sh --refazer-app
-# - LaunchAgent: abre quando você liga o Mac e reabre sozinho se travar (mas não se você escolher Sair).
-# - Na primeira vez, migra tudo do antigo "Mouse" (ajustes, estatísticas, registro) e remove o Mouse.app.
 #
-# Instalar direto do GitHub (um comando no Terminal):
+# Instalar direto do GitHub (um comando no Terminal; pede a senha do Mac):
 #   curl -fsSL https://raw.githubusercontent.com/jotapefernandes/greenbeard-macos/main/instalar.sh | bash
-set -e
-ORIGEM="$(cd "$(dirname "$0")" 2>/dev/null && pwd || pwd)"
+#
+#   ./instalar.sh                 instala a partir desta pasta (pede a senha de administrador uma vez)
+#   ./instalar.sh --refazer-app   idem, refazendo o Greenbeard.app (aí o macOS pede a permissão de novo)
+#   instalar.sh --sistema         (como root) só a parte protegida: programa, ambiente Python e o .app
+#   instalar.sh --usuario         (como você) só a sua parte: abrir com o Mac e reabrir o app
+#
+# Segurança: o programa e o ambiente Python ficam em /Library/Application Support/Greenbeard, do root e só
+# leitura para os outros. Assim, nenhum outro programa do seu usuário consegue trocar o código do Greenbeard
+# e "herdar" a permissão de Acessibilidade. Seus ajustes ficam em ~/Library/Application Support/Greenbeard.
+set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+ORIGEM="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || pwd)"
+REPO="jotapefernandes/greenbeard-macos"
+SISTEMA="/Library/Application Support/Greenbeard"
+APP="/Applications/Greenbeard.app"
+ROTULO="local.greenbeard"
+MODO="${1:-}"
 
-# Rodando pela internet (sem os arquivos do projeto ao lado): baixa a última versão e instala a partir dela
-if [ ! -f "$ORIGEM/codigo/greenbeard.py" ]; then
-  REPO="jotapefernandes/greenbeard-macos"
-  echo "🏴‍☠️ Greenbeard — baixando a última versão / downloading the latest version…"
+# roda um comando como administrador: sudo no Terminal; janela de senha do macOS quando não há Terminal
+como_admin() {
+  if [ "$(id -u)" = "0" ]; then "$@"
+  elif sudo -n true 2>/dev/null || { : >/dev/tty; } 2>/dev/null; then sudo "$@"  # há um Terminal para a senha
+  else
+    osascript - "$@" <<'APPLESCRIPT'
+on run argv
+  set cmd to ""
+  repeat with a in argv
+    set cmd to cmd & quoted form of (a as text) & " "
+  end repeat
+  do shell script cmd with administrator privileges with prompt "O Greenbeard precisa da senha de administrador para instalar com segurança."
+end run
+APPLESCRIPT
+  fi
+}
+
+# ───────────── pela internet (sem os arquivos do projeto ao lado) ─────────────
+if [ -z "$MODO" ] && [ ! -f "$ORIGEM/codigo/greenbeard.py" ]; then
+  echo "🏴‍☠️ Greenbeard — instalando a última versão (assinatura conferida) / installing the latest signed version…"
   if ! xcode-select -p >/dev/null 2>&1; then
     echo "Precisa das Ferramentas de Linha de Comando da Apple (grátis). A janela de instalação vai abrir:"
     echo "Apple Command Line Tools are required (free). The installer window will open:"
@@ -23,72 +48,48 @@ if [ ! -f "$ORIGEM/codigo/greenbeard.py" ]; then
     echo "Quando terminar, rode este comando de novo. / When it finishes, run this command again."
     exit 1
   fi
-  PACOTE="$(curl -fsSL -A Greenbeard-installer "https://api.github.com/repos/$REPO/releases/latest" \
-            | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["tarball_url"])' 2>/dev/null \
-            || echo "https://github.com/$REPO/archive/refs/heads/main.tar.gz")"
-  PASTA="$(mktemp -d -t greenbeard)"
-  curl -fsSL -A Greenbeard-installer -o "$PASTA/pacote.tar.gz" "$PACOTE"
-  tar -xzf "$PASTA/pacote.tar.gz" -C "$PASTA"
-  exec /bin/bash "$(ls -d "$PASTA"/*/ | head -1)instalar.sh"
+  # o atualizador baixa o pacote, confere a assinatura e instala, tudo como root (sem arquivo intermediário)
+  curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/$REPO/main/atualizar.sh" \
+    | sudo /bin/bash -s -- --instalar-para "$(id -un)"
+  exit $?
 fi
-SUPORTE="$HOME/Library/Application Support/Greenbeard"
-APP="/Applications/Greenbeard.app"
-ROTULO="local.greenbeard"
-AGENTE="$HOME/Library/LaunchAgents/$ROTULO.plist"
-VERSAO="$(grep -m1 '^VERSAO' "$ORIGEM/codigo/greenbeard.py" | cut -d'"' -f2)"
-UID_GUI="gui/$(id -u)"
 
-# 0) Migração do antigo "Mouse" (só acontece uma vez)
-ANTIGO="$HOME/Library/Application Support/Mouse"
-if [ -f "$HOME/Library/LaunchAgents/local.mouse.menubar.plist" ]; then
-  launchctl bootout "$UID_GUI/local.mouse.menubar" 2>/dev/null || true
-  rm -f "$HOME/Library/LaunchAgents/local.mouse.menubar.plist"
-fi
-if [ -d "$ANTIGO" ]; then
-  PID_ANTIGO="$(cat "$ANTIGO/mouse.pid" 2>/dev/null || true)"
-  [ -n "$PID_ANTIGO" ] && kill "$PID_ANTIGO" 2>/dev/null || true
-  sleep 1
-  if [ ! -d "$SUPORTE" ]; then
-    mv "$ANTIGO" "$SUPORTE"
-    rm -f "$SUPORTE/mouse_menubar.py" "$SUPORTE/mouse.pid" "$SUPORTE/mouse.lock"
+# ───────────── parte do sistema (root) ─────────────
+parte_sistema() {
+  [ "$(id -u)" = "0" ] || { echo "--sistema precisa de root" >&2; exit 1; }
+  umask 022
+  cd /   # a pasta de onde veio a chamada pode estar fora do alcance do root (ex.: ~/Documents)
+  export HOME=/var/root TMPDIR=/private/var/tmp
+  local origem="$ORIGEM"
+  install -d -o root -g wheel -m 755 "$SISTEMA" "$SISTEMA/barra"
+  # 1) ambiente Python próprio (Python da Apple), versões fixas do PyObjC
+  if ! "$SISTEMA/venv/bin/python" -I -c "import AppKit, Quartz" >/dev/null 2>&1; then
+    rm -rf "$SISTEMA/venv"
+    /usr/bin/python3 -I -m venv "$SISTEMA/venv"
+    "$SISTEMA/venv/bin/python" -I -m pip install --isolated --no-cache-dir -q --disable-pip-version-check \
+      "pyobjc-core==11.1" "pyobjc-framework-Cocoa==11.1" "pyobjc-framework-Quartz==11.1"
   fi
-fi
-if [ -f "$HOME/Library/Logs/Mouse.log" ] && [ ! -f "$HOME/Library/Logs/Greenbeard.log" ]; then
-  mv "$HOME/Library/Logs/Mouse.log" "$HOME/Library/Logs/Greenbeard.log"
-fi
-rm -rf "/Applications/Mouse.app" "$HOME/Applications/Mouse.app"
-
-# 1) Ambiente Python próprio (Python da Apple, que não muda com o Anaconda)
-if ! "$SUPORTE/venv/bin/python" -c "import AppKit, Quartz" >/dev/null 2>&1; then
-  mkdir -p "$SUPORTE"
-  rm -rf "$SUPORTE/venv"
-  /usr/bin/python3 -m venv "$SUPORTE/venv"
-  "$SUPORTE/venv/bin/pip" install -q --upgrade pip
-  "$SUPORTE/venv/bin/pip" install -q pyobjc-core pyobjc-framework-Cocoa pyobjc-framework-Quartz
-fi
-
-# 2) Fecha a versão que está rodando e copia o programa
-PID="$(cat "$SUPORTE/mouse.pid" 2>/dev/null || true)"
-[ -n "$PID" ] && kill "$PID" 2>/dev/null || true
-# espera a cópia antiga fechar de verdade (senão a nova acha que "já está rodando" e sai)
-for _ in $(seq 1 50); do { [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; } || break; sleep 0.1; done
-mkdir -p "$SUPORTE"
-cp "$ORIGEM/codigo/greenbeard.py" "$SUPORTE/greenbeard.py"
-mkdir -p "$SUPORTE/barra"
-cp "$ORIGEM"/icone/barra/*.png "$SUPORTE/barra/"  # ícones da barra de menus (fora do app: trocar não pede permissão)
-
-# 3) O .app — só quando precisa
-[ "$ORIGEM/codigo/greenbeard_lancador" -nt "$ORIGEM/codigo/lancador.c" ] || \
-  clang -O2 -o "$ORIGEM/codigo/greenbeard_lancador" "$ORIGEM/codigo/lancador.c"
-ASSINATURA="$(cat "$ORIGEM/codigo/lancador.c" "$ORIGEM/icone/AppIcon.icns" | shasum | cut -d' ' -f1)"
-if [ "$1" = "--refazer-app" ] || [ "$(cat "$APP/Contents/Resources/lancador.sha" 2>/dev/null)" != "$ASSINATURA" ]; then
-  rm -rf "$APP"
-  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-  cp "$ORIGEM/codigo/greenbeard_lancador" "$APP/Contents/MacOS/greenbeard"
-  cp "$ORIGEM/icone/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-  chmod +x "$APP/Contents/MacOS/greenbeard"
-  echo "$ASSINATURA" > "$APP/Contents/Resources/lancador.sha"
-  cat > "$APP/Contents/Info.plist" <<PLIST
+  # 2) programa, ícones da barra e o atualizador
+  install -o root -g wheel -m 644 "$origem/codigo/greenbeard.py" "$SISTEMA/greenbeard.py"
+  install -o root -g wheel -m 644 "$origem"/icone/barra/*.png "$SISTEMA/barra/"
+  install -o root -g wheel -m 755 "$origem/atualizar.sh" "$SISTEMA/atualizar.sh"
+  chown -R root:wheel "$SISTEMA"
+  chmod -R go-w "$SISTEMA"
+  # 3) o .app — só quando o lançador ou o ícone mudam (refazer pede a permissão de Acessibilidade de novo)
+  local assinatura
+  assinatura="$(cat "$origem/codigo/lancador.c" "$origem/icone/AppIcon.icns" | shasum -a 256 | cut -d' ' -f1)"
+  if [ "${REFAZER:-}" = "1" ] || [ "$(cat "$APP/Contents/Resources/lancador.sha" 2>/dev/null)" != "$assinatura" ] \
+     || [ "$(stat -f %u "$APP" 2>/dev/null)" != "0" ]; then
+    local obra
+    obra="$(mktemp -d /private/var/tmp/greenbeard-app.XXXXXX)"
+    clang -O2 -Wall -o "$obra/greenbeard" "$origem/codigo/lancador.c"
+    rm -rf "$APP"
+    install -d -o root -g wheel -m 755 "$APP/Contents/MacOS" "$APP/Contents/Resources"
+    install -o root -g wheel -m 755 "$obra/greenbeard" "$APP/Contents/MacOS/greenbeard"
+    install -o root -g wheel -m 644 "$origem/icone/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
+    echo "$assinatura" > "$APP/Contents/Resources/lancador.sha"
+    rm -rf "$obra"
+    cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -96,8 +97,8 @@ if [ "$1" = "--refazer-app" ] || [ "$(cat "$APP/Contents/Resources/lancador.sha"
   <key>CFBundleName</key><string>Greenbeard</string>
   <key>CFBundleDisplayName</key><string>Greenbeard</string>
   <key>CFBundleIdentifier</key><string>$ROTULO</string>
-  <key>CFBundleVersion</key><string>3.2</string>
-  <key>CFBundleShortVersionString</key><string>3.2</string>
+  <key>CFBundleVersion</key><string>4.3</string>
+  <key>CFBundleShortVersionString</key><string>4.3</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>greenbeard</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -106,14 +107,57 @@ if [ "$1" = "--refazer-app" ] || [ "$(cat "$APP/Contents/Resources/lancador.sha"
 </dict>
 </plist>
 PLIST
-  codesign --force --deep -s - --identifier "$ROTULO" "$APP" >/dev/null 2>&1 || true
-  touch "$APP"
-  echo "App refeito: dê a permissão de Acessibilidade ao Greenbeard (só desta vez)."
-fi
+    # assinatura local com "hardened runtime": bloqueia injeção de bibliotecas no lançador
+    codesign --force --options runtime -s - --identifier "$ROTULO" "$APP" >/dev/null
+    chown -R root:wheel "$APP"
+    chmod -R go-w "$APP"
+    touch "$APP"
+    echo "App refeito: dê a permissão de Acessibilidade ao Greenbeard (só desta vez)."
+  fi
+}
 
-# 4) Ligar junto com o Mac (e voltar sozinho se travar)
-mkdir -p "$HOME/Library/LaunchAgents"
-cat > "$AGENTE" <<PLIST
+# ───────────── parte do usuário ─────────────
+fecha_rodando() {
+  # só mata o PID se ele for mesmo o Greenbeard (o arquivo de PID poderia apontar para outro processo)
+  local pid
+  pid="$(cat "$1" 2>/dev/null || true)"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+  if ps -p "$pid" -o command= 2>/dev/null | grep -q "greenbeard.py"; then
+    kill "$pid" 2>/dev/null || true
+    for _ in $(seq 1 50); do kill -0 "$pid" 2>/dev/null || break; sleep 0.1; done
+  fi
+}
+
+parte_usuario() {
+  [ "$(id -u)" != "0" ] || { echo "--usuario não roda como root" >&2; exit 1; }
+  umask 077
+  local dados="$HOME/Library/Application Support/Greenbeard"
+  local agente="$HOME/Library/LaunchAgents/$ROTULO.plist"
+  local uid_gui="gui/$(id -u)"
+  # migração do antigo "Mouse" (versões de 2026-12-04)
+  if [ -f "$HOME/Library/LaunchAgents/local.mouse.menubar.plist" ]; then
+    launchctl bootout "$uid_gui/local.mouse.menubar" 2>/dev/null || true
+    rm -f "$HOME/Library/LaunchAgents/local.mouse.menubar.plist"
+  fi
+  if [ -d "$HOME/Library/Application Support/Mouse" ]; then
+    fecha_rodando "$HOME/Library/Application Support/Mouse/mouse.pid"
+    [ -d "$dados" ] || mv "$HOME/Library/Application Support/Mouse" "$dados"
+  fi
+  if [ -f "$HOME/Library/Logs/Mouse.log" ] && [ ! -f "$HOME/Library/Logs/Greenbeard.log" ]; then
+    mv "$HOME/Library/Logs/Mouse.log" "$HOME/Library/Logs/Greenbeard.log"
+  fi
+  rm -rf "$HOME/Applications/Mouse.app"
+  # seus dados: só você lê; o programa antigo que ficava aqui (alterável) sai
+  fecha_rodando "$dados/mouse.pid"
+  mkdir -p "$dados"
+  chmod 700 "$dados"
+  rm -rf "$dados/venv" "$dados/greenbeard.py" "$dados/mouse_menubar.py" "$dados/barra"
+  touch "$HOME/Library/Logs/Greenbeard.log"
+  chmod 600 "$HOME/Library/Logs/Greenbeard.log"
+  # abrir junto com o Mac (e voltar sozinho se travar)
+  fecha_rodando "$dados/mouse.pid"
+  mkdir -p "$HOME/Library/LaunchAgents"
+  cat > "$agente" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -127,8 +171,25 @@ cat > "$AGENTE" <<PLIST
 </dict>
 </plist>
 PLIST
-launchctl bootout "$UID_GUI/$ROTULO" 2>/dev/null || true
-PID="$(cat "$SUPORTE/mouse.pid" 2>/dev/null || true)"
-for _ in $(seq 1 50); do { [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; } || break; sleep 0.1; done
-launchctl bootstrap "$UID_GUI" "$AGENTE" 2>/dev/null || { sleep 2; launchctl bootstrap "$UID_GUI" "$AGENTE"; }
-echo "Greenbeard $VERSAO instalado e rodando."
+  chmod 644 "$agente"
+  launchctl bootout "$uid_gui/$ROTULO" 2>/dev/null || true
+  fecha_rodando "$dados/mouse.pid"
+  launchctl bootstrap "$uid_gui" "$agente" 2>/dev/null || { sleep 2; launchctl bootstrap "$uid_gui" "$agente"; }
+  echo "Greenbeard $(grep -m1 '^VERSAO' "$SISTEMA/greenbeard.py" | cut -d'"' -f2) instalado e rodando."
+}
+
+case "$MODO" in
+  --sistema) parte_sistema ;;
+  --usuario) parte_usuario ;;
+  ""|--refazer-app)
+    [ "$(id -u)" != "0" ] || { echo "Rode sem sudo: o instalador pede a senha quando precisa." >&2; exit 1; }
+    REFAZER=0; [ "$MODO" = "--refazer-app" ] && REFAZER=1
+    # o administrador não pode ler pastas protegidas como ~/Documents: copia só o necessário para uma pasta temporária
+    ETAPA="$(mktemp -d /private/var/tmp/greenbeard.XXXXXX)"
+    trap 'rm -rf "$ETAPA"' EXIT
+    ( cd "$ORIGEM" && tar -cf - instalar.sh atualizar.sh codigo/greenbeard.py codigo/lancador.c \
+        icone/AppIcon.icns icone/barra/*.png ) | tar -xf - -C "$ETAPA"
+    ( cd / && como_admin /usr/bin/env REFAZER="$REFAZER" /bin/bash "$ETAPA/instalar.sh" --sistema )
+    parte_usuario ;;
+  *) echo "Uso: instalar.sh [--refazer-app]" >&2; exit 2 ;;
+esac

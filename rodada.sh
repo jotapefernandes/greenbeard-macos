@@ -3,7 +3,9 @@
 # Uso: ./rodada.sh <número> <nome-curto>
 set -e
 cd "$(dirname "$0")"
-PY="$HOME/Library/Application Support/Greenbeard/venv/bin/python"
+PY="/Library/Application Support/Greenbeard/venv/bin/python"
+[ -x "$PY" ] || PY="$HOME/Library/Application Support/Greenbeard/venv/bin/python"
+[ -x "$PY" ] || PY=/usr/bin/python3
 "$PY" -m py_compile codigo/greenbeard.py
 "$PY" testes/teste_app.py codigo/greenbeard.py
 V="$(grep -m1 '^VERSAO' codigo/greenbeard.py | cut -d'"' -f2)"

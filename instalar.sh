@@ -152,6 +152,13 @@ parte_usuario() {
   mkdir -p "$dados"
   chmod 700 "$dados"
   rm -rf "$dados/venv" "$dados/greenbeard.py" "$dados/mouse_menubar.py" "$dados/barra"
+  # app refeito (assinatura nova): o macOS trata como outro app, então o Greenbeard pede a permissão de novo
+  local cdhash; cdhash="$(codesign -dvvv "$APP" 2>&1 | sed -n 's/^CDHash=//p' | head -1)"
+  if [ -n "$cdhash" ] && [ "$cdhash" != "$(cat "$dados/app.cdhash" 2>/dev/null)" ]; then
+    [ -f "$dados/config.json" ] && /usr/bin/python3 -I -c 'import json,sys
+p=sys.argv[1]; d=json.load(open(p)); d["pediu_permissao"]=False; json.dump(d, open(p, "w"), indent=2, ensure_ascii=False)' "$dados/config.json" || true
+    echo "$cdhash" > "$dados/app.cdhash"
+  fi
   touch "$HOME/Library/Logs/Greenbeard.log"
   chmod 600 "$HOME/Library/Logs/Greenbeard.log"
   # abrir junto com o Mac (e voltar sozinho se travar)

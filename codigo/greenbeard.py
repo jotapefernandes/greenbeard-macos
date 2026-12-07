@@ -10,7 +10,7 @@ com bateria baixa, com um app da lista "não mexer" na frente, ou enquanto você
 segura um botão do mouse. Instalado por instalar.sh; testado por testes/teste_app.py.
 """
 
-VERSAO = "4.3"
+VERSAO = "4.3.1"
 NOME = "Greenbeard"
 
 import fcntl

@@ -128,7 +128,8 @@ PLIST
   assinatura="$(cat "$origem/codigo/lancador.c" "$origem/icone/AppIcon.icns" | shasum -a 256 | cut -d' ' -f1)"
   if [ "${REFAZER:-}" = "1" ] || [ "$(cat "$APP/Contents/Resources/lancador.sha" 2>/dev/null)" != "$assinatura" ] \
      || [ "$(stat -f %u "$APP" 2>/dev/null)" != "0" ]; then
-    local obra
+    local obra versao
+    versao="$(grep -m1 '^VERSAO' "$origem/codigo/greenbeard.py" | cut -d'"' -f2)"
     obra="$(mktemp -d /private/var/tmp/greenbeard-app.XXXXXX)"
     clang -O2 -Wall -o "$obra/greenbeard" "$origem/codigo/lancador.c"
     rm -rf "$APP"
@@ -145,8 +146,8 @@ PLIST
   <key>CFBundleName</key><string>Greenbeard</string>
   <key>CFBundleDisplayName</key><string>Greenbeard</string>
   <key>CFBundleIdentifier</key><string>$ROTULO</string>
-  <key>CFBundleVersion</key><string>4.3</string>
-  <key>CFBundleShortVersionString</key><string>4.3</string>
+  <key>CFBundleVersion</key><string>$versao</string>
+  <key>CFBundleShortVersionString</key><string>$versao</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleExecutable</key><string>greenbeard</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>

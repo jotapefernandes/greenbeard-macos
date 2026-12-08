@@ -14,7 +14,7 @@
   <img alt="macOS 12+" src="https://img.shields.io/badge/macOS-12%2B-black?logo=apple">
   <img alt="Python 3.9" src="https://img.shields.io/badge/Python-3.9-3776AB?logo=python&logoColor=white">
   <img alt="PyObjC" src="https://img.shields.io/badge/PyObjC-AppKit%20%7C%20Quartz-2ea44f">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-4.4-2ea44f">
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-4.4.1-2ea44f">
 </p>
 
 ---
@@ -181,3 +181,4 @@ Para publicar uma versão (assina com `~/.ssh/greenbeard_release`):
 | 4.3.1 | Depois de uma atualização que refaz o app, o Greenbeard volta a pedir a permissão de Acessibilidade sozinho |
 | 4.3.2 | Corrige o botão de atualizar (o atualizador falhava no bash do macOS) e só reabre quando a versão nova foi instalada mesmo |
 | 4.4 | Atualizar não pede mais senha (ajudante do sistema que só instala versões assinadas); bibliotecas conferidas por hash |
+| 4.4.1 | A versão mostrada pelo macOS no app acompanha a do programa |

@@ -10,7 +10,7 @@ com bateria baixa, com um app da lista "não mexer" na frente, ou enquanto você
 segura um botão do mouse. Instalado por instalar.sh; testado por testes/teste_app.py.
 """
 
-VERSAO = "4.3.2"
+VERSAO = "4.4"
 NOME = "Greenbeard"
 
 import fcntl
@@ -79,6 +79,9 @@ ROTULO = "local.greenbeard"
 REPOSITORIO = "jotapefernandes/greenbeard-macos"  # de onde vêm as atualizações (repositório público)
 PASTA_SISTEMA = Path("/Library/Application Support/Greenbeard")  # programa protegido (root, só leitura)
 ATUALIZADOR = PASTA_SISTEMA / "atualizar.sh"  # baixa, confere a assinatura e instala (como administrador)
+PEDIDOS = PASTA_SISTEMA / "pedido"  # o ajudante do sistema atualiza quando aparece um arquivo aqui
+PLIST_AJUDANTE = Path("/Library/LaunchDaemons/local.greenbeard.atualizador.plist")
+LOG_AJUDANTE = Path("/Library/Logs/Greenbeard-atualizador.log")
 CURL = ["/usr/bin/curl", "--proto", "=https", "--tlsv1.2", "-fsSL", "-A", "Greenbeard-updater"]
 AGENTE = Path.home() / f"Library/LaunchAgents/{ROTULO}.plist"
 TEMPOS = [5, 15, 30, 60, 120, 300]   # opções de "começar após X parado"
@@ -541,8 +544,26 @@ def buscar_ultima_versao():
 
 
 def rodar_atualizador():
-    """Pede a senha de administrador (janela do macOS) e roda o atualizador protegido, que baixa a versão nova,
-    confere a assinatura e instala. True se instalou."""
+    """Instala a versão nova. Com o ajudante do sistema (instalado pelo instalar.sh), só deixa um pedido e espera:
+    nada de senha. Sem ele (instalação antiga), pede a senha de administrador. True se a versão no disco mudou."""
+    if PEDIDOS.is_dir() and os.access(PEDIDOS, os.W_OK) and PLIST_AJUDANTE.exists():
+        try:
+            (PEDIDOS / f"pedido-{os.getuid()}").write_text("atualizar\n")
+        except OSError as e:
+            log(f"não consegui pedir a atualização ao ajudante: {e!r}")
+        else:
+            log("pedido de atualização entregue ao ajudante")
+            limite = time.time() + 300
+            while time.time() < limite:
+                time.sleep(2)
+                if versao_instalada() not in ("", VERSAO):
+                    time.sleep(3)  # deixa o instalador terminar de copiar o resto
+                    return True
+            try:
+                log("ajudante: " + LOG_AJUDANTE.read_text()[-300:].strip())
+            except OSError:
+                pass
+            return False
     if not ATUALIZADOR.exists():
         return False
     script = ('do shell script "/bin/bash " & quoted form of "' + str(ATUALIZADOR) + '" '

@@ -14,7 +14,7 @@
   <img alt="macOS 12+" src="https://img.shields.io/badge/macOS-12%2B-black?logo=apple">
   <img alt="Python 3.9" src="https://img.shields.io/badge/Python-3.9-3776AB?logo=python&logoColor=white">
   <img alt="PyObjC" src="https://img.shields.io/badge/PyObjC-AppKit%20%7C%20Quartz-2ea44f">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-4.3.2-2ea44f">
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-4.4-2ea44f">
 </p>
 
 ---
@@ -74,7 +74,7 @@ Abra o **Terminal** e cole:
 curl -fsSL https://raw.githubusercontent.com/jotapefernandes/greenbeard-macos/main/instalar.sh | bash
 ```
 
-O instalador baixa a última versão, confere a assinatura dela e cria o `Greenbeard.app` em Aplicativos. Ele pede a senha de administrador do Mac uma vez, porque o programa fica numa pasta protegida do sistema (veja [Segurança](#segurança)). Ele também faz o app abrir junto com o Mac. Se faltarem as Ferramentas de Linha de Comando da Apple (grátis), ele abre a instalação delas: depois é só rodar o comando de novo.
+O instalador baixa a última versão, confere a assinatura dela e cria o `Greenbeard.app` em Aplicativos. Ele pede a senha de administrador do Mac **só nessa hora**, porque o programa fica numa pasta protegida do sistema (veja [Segurança](#segurança)). Depois disso, atualizar não pede senha. Ele também faz o app abrir junto com o Mac. Se faltarem as Ferramentas de Linha de Comando da Apple (grátis), ele abre a instalação delas: depois é só rodar o comando de novo.
 
 Depois, em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**, ligue o **Greenbeard**. Isso só é preciso uma vez.
 
@@ -86,7 +86,7 @@ curl -fsSL https://raw.githubusercontent.com/jotapefernandes/greenbeard-macos/ma
 
 ### Atualizações
 
-Clique em **Procurar atualizações** (o ícone de setas no rodapé do painel ou no menu do botão direito). Se houver versão nova, o Greenbeard pede a senha de administrador, baixa, confere a assinatura, instala e reabre sozinho. A permissão de Acessibilidade continua valendo. Ele também confere uma vez por dia e avisa no menu.
+Clique em **Procurar atualizações** (o ícone de setas no rodapé do painel ou no menu do botão direito). Se houver versão nova, o Greenbeard baixa, confere a assinatura, instala e reabre sozinho, **sem pedir senha**: quem instala é um pequeno ajudante do sistema que só aceita versões assinadas e mais novas. A permissão de Acessibilidade continua valendo. Ele também confere uma vez por dia e avisa no menu.
 
 ### Idioma / Language
 
@@ -112,6 +112,7 @@ O programa fica **fora** do `.app`. Assim, uma atualização do código não mex
 |---|---|
 | `/Applications/Greenbeard.app` | lançador + ícone (não mova nem apague: o macOS pediria a permissão de novo) |
 | `/Library/Application Support/Greenbeard/` | `greenbeard.py`, `barra/` (ícones), `venv/`, `atualizar.sh` (do sistema, só o administrador altera) |
+| `/Library/LaunchDaemons/local.greenbeard.atualizador.plist` | o ajudante de atualização (registro em `/Library/Logs/Greenbeard-atualizador.log`) |
 | `~/Library/Application Support/Greenbeard/` | `config.json`, `estatisticas.json` (só o seu usuário lê) |
 | `~/Library/Logs/Greenbeard.log` | registro |
 
@@ -122,6 +123,8 @@ O Greenbeard tem a permissão de **Acessibilidade**, que deixa mexer no mouse e 
 - **Arquivos protegidos.** O programa, o Python e os ícones ficam em `/Library/Application Support/Greenbeard`, de propriedade do sistema. O lançador do app confere isso antes de abrir e se recusa a rodar se algo puder ser alterado por um usuário comum.
 - **Ambiente limpo.** O lançador abre o Python em modo isolado (`-I`), com `PATH` fixo e sem herdar variáveis que poderiam injetar código.
 - **Atualizações assinadas.** Cada versão publicada é assinada com uma chave ed25519. O instalador e o botão de atualizar baixam só por HTTPS, conferem a assinatura com a chave pública embutida em `atualizar.sh` e recusam pacotes alterados ou versões mais antigas.
+- **Ajudante de atualização sem senha.** Um serviço do sistema (`local.greenbeard.atualizador`) fica esperando um pedido do app. O pedido é só um arquivo vazio numa pasta: o ajudante ignora o conteúdo e só sabe fazer uma coisa, instalar a versão assinada mais nova. No pior caso, outro programa consegue fazê-lo instalar a versão oficial mais recente.
+- **Bibliotecas conferidas.** O PyObjC é instalado com versão fixa e o hash exato de cada arquivo do PyPI.
 - **App assinado** com o *hardened runtime* do macOS.
 - **Dados privados.** Configuração, estatísticas e o registro só podem ser lidos pelo seu usuário.
 - **Sem rede além do GitHub.** O único acesso à internet é a consulta da última versão em `api.github.com` e o download dela.
@@ -177,3 +180,4 @@ Para publicar uma versão (assina com `~/.ssh/greenbeard_release`):
 | 4.3 | Segurança: programa em pasta protegida do sistema, lançador que confere os arquivos, atualizações assinadas e dados privados |
 | 4.3.1 | Depois de uma atualização que refaz o app, o Greenbeard volta a pedir a permissão de Acessibilidade sozinho |
 | 4.3.2 | Corrige o botão de atualizar (o atualizador falhava no bash do macOS) e só reabre quando a versão nova foi instalada mesmo |
+| 4.4 | Atualizar não pede mais senha (ajudante do sistema que só instala versões assinadas); bibliotecas conferidas por hash |

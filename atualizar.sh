@@ -3,12 +3,16 @@
 #
 #   atualizar.sh                       atualiza (só aceita versão MAIS NOVA que a instalada)
 #   atualizar.sh --instalar-para USER  primeira instalação (o "curl … | sudo bash" do README)
+#   atualizar.sh --pedido              chamado pelo ajudante do sistema quando o app pede (sem senha)
 #
 # Segurança:
 # - O pacote só é instalado se a assinatura bater com a chave pública abaixo (só quem tem a chave privada
 #   do autor consegue publicar uma versão que este script aceite, mesmo que alguém mexa no GitHub).
 # - Tudo é baixado e conferido numa pasta temporária do root, que outros programas do usuário não alteram.
 # - Só https, só endereços do repositório oficial; nada de voltar para versão mais velha numa atualização.
+# tudo fica dentro de main(): o bash lê o script inteiro antes de começar, então a própria atualização pode
+# trocar este arquivo sem bagunçar a execução
+main() {
 set -euo pipefail
 umask 022
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
@@ -19,7 +23,15 @@ CURL=(curl --proto '=https' --tlsv1.2 -fsSL -m 120 -A Greenbeard-updater)
 
 [ "$(id -u)" = "0" ] || { echo "Rode como administrador (sudo)." >&2; exit 1; }
 PARA=""
-if [ "${1:-}" = "--instalar-para" ]; then
+if [ "${1:-}" = "--pedido" ]; then
+  # o conteúdo do pedido é ignorado: ele só diz "procure uma atualização". Sem pedido, nada a fazer
+  # (o ajudante também é acordado quando a gente limpa a pasta).
+  local pedidos="$SISTEMA/pedido"
+  [ -n "$(find "$pedidos" -mindepth 1 -maxdepth 1 2>/dev/null | head -1)" ] || exit 0
+  find "$pedidos" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+  echo "$(date '+%Y-%m-%d %H:%M:%S') pedido de atualização"
+  export GREENBEARD_AJUDANTE=1
+elif [ "${1:-}" = "--instalar-para" ]; then
   PARA="${2:-}"
   id -u "$PARA" >/dev/null 2>&1 && [ "$(id -u "$PARA")" != "0" ] || { echo "Usuário inválido: $PARA" >&2; exit 1; }
 fi
@@ -77,3 +89,5 @@ if [ -n "$PARA" ]; then
   launchctl asuser "$(id -u "$PARA")" sudo -u "$PARA" /bin/bash "$ORIGEM/instalar.sh" --usuario
 fi
 echo "Greenbeard $VERSAO instalado (assinatura conferida)."
+}
+main "$@"

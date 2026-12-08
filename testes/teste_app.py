@@ -155,6 +155,26 @@ def teste_seletores():
 EXTRAS.append(("seletores", teste_seletores))
 
 
+def teste_ajudante():
+    """Com o ajudante do sistema, atualizar só deixa um pedido na pasta (sem senha) e espera a versão mudar."""
+    import tempfile
+    pasta = Path(tempfile.mkdtemp())
+    plist = pasta / "ajudante.plist"
+    plist.write_text("x")
+    antigos = (m.PEDIDOS, m.PLIST_AJUDANTE, m.versao_instalada, m.time.sleep, m.subprocess.run)
+    chamou_osascript = []
+    try:
+        m.PEDIDOS, m.PLIST_AJUDANTE = pasta, plist
+        m.versao_instalada = lambda: "99.0" if any(pasta.glob("pedido-*")) else m.VERSAO
+        m.time.sleep = lambda s: None
+        m.subprocess.run = lambda *a, **k: chamou_osascript.append(a)
+        ok = m.rodar_atualizador()
+        confere(ok and any(pasta.glob("pedido-*")) and not chamou_osascript,
+                "atualizar usa o ajudante, sem pedir senha")
+    finally:
+        m.PEDIDOS, m.PLIST_AJUDANTE, m.versao_instalada, m.time.sleep, m.subprocess.run = antigos
+
+
 def teste_release():
     """Só aceita atualização com pacote E assinatura do repositório oficial, e versão bem formada."""
     base = f"https://github.com/{m.REPOSITORIO}/releases/download/v9.9/"
@@ -172,6 +192,7 @@ def teste_release():
 
 
 EXTRAS.append(("release", teste_release))
+EXTRAS.append(("ajudante", teste_ajudante))
 
 
 def teste_icones_barra():

@@ -19,6 +19,7 @@ REPO="jotapefernandes/greenbeard-macos"
 SISTEMA="/Library/Application Support/Greenbeard"
 APP="/Applications/Greenbeard.app"
 ROTULO="local.greenbeard"
+AJUDANTE="local.greenbeard.atualizador"
 MODO="${1:-}"
 
 # roda um comando como administrador: sudo no Terminal; janela de senha do macOS quando não há Terminal
@@ -66,8 +67,21 @@ parte_sistema() {
   if ! "$SISTEMA/venv/bin/python" -I -c "import AppKit, Quartz" >/dev/null 2>&1; then
     rm -rf "$SISTEMA/venv"
     /usr/bin/python3 -I -m venv "$SISTEMA/venv"
+    # com o Python 3.9 da Apple, cada pacote é conferido pelo hash exato do arquivo publicado no PyPI
+    local req
+    req="$(mktemp /private/var/tmp/greenbeard-req.XXXXXX)"
+    if "$SISTEMA/venv/bin/python" -I -c 'import sys; sys.exit(sys.version_info[:2] != (3, 9))'; then
+      cat > "$req" <<'REQ'
+pyobjc-core==11.1 --hash=sha256:4a99e6558b48b8e47c092051e7b3be05df1c8d0617b62f6fa6a316c01902d157
+pyobjc-framework-Cocoa==11.1 --hash=sha256:bbee71eeb93b1b31ffbac8560b59a0524a8a4b90846a260d2c4f2188f3d4c721
+pyobjc-framework-Quartz==11.1 --hash=sha256:9b1f451ddb5243d8d6316af55f240a02b0fffbfe165bff325628bf73f3df7f44
+REQ
+    else
+      printf '%s\n' "pyobjc-core==11.1" "pyobjc-framework-Cocoa==11.1" "pyobjc-framework-Quartz==11.1" > "$req"
+    fi
     "$SISTEMA/venv/bin/python" -I -m pip install --isolated --no-cache-dir -q --disable-pip-version-check \
-      "pyobjc-core==11.1" "pyobjc-framework-Cocoa==11.1" "pyobjc-framework-Quartz==11.1"
+      --only-binary :all: -r "$req"
+    rm -f "$req"
   fi
   # 2) programa, ícones da barra e o atualizador
   install -o root -g wheel -m 644 "$origem/codigo/greenbeard.py" "$SISTEMA/greenbeard.py"
@@ -75,7 +89,41 @@ parte_sistema() {
   install -o root -g wheel -m 755 "$origem/atualizar.sh" "$SISTEMA/atualizar.sh"
   chown -R root:wheel "$SISTEMA"
   chmod -R go-w "$SISTEMA"
-  # 3) o .app — só quando o lançador ou o ícone mudam (refazer pede a permissão de Acessibilidade de novo)
+  # 3) ajudante de atualização: um serviço do sistema que só sabe instalar a versão assinada mais nova.
+  #    O app pede uma atualização criando um arquivo em pedido/ (só usuários do Mac podem escrever ali; o conteúdo
+  #    é ignorado). Assim, depois da primeira instalação, atualizar não pede mais senha.
+  install -d -o root -g staff -m 1770 "$SISTEMA/pedido"
+  local plist_ajudante="/Library/LaunchDaemons/$AJUDANTE.plist"
+  local novo_plist
+  novo_plist="$(cat <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>$AJUDANTE</string>
+  <key>ProgramArguments</key>
+  <array><string>/bin/bash</string><string>$SISTEMA/atualizar.sh</string><string>--pedido</string></array>
+  <key>WatchPaths</key><array><string>$SISTEMA/pedido</string></array>
+  <key>ThrottleInterval</key><integer>20</integer>
+  <key>StandardOutPath</key><string>/Library/Logs/Greenbeard-atualizador.log</string>
+  <key>StandardErrorPath</key><string>/Library/Logs/Greenbeard-atualizador.log</string>
+</dict>
+</plist>
+PLIST
+)"
+  if [ "$(cat "$plist_ajudante" 2>/dev/null)" != "$novo_plist" ]; then
+    printf '%s\n' "$novo_plist" > "$plist_ajudante"
+    chown root:wheel "$plist_ajudante"; chmod 644 "$plist_ajudante"
+    # quando quem instala é o próprio ajudante, não dá para recarregá-lo agora: vale a partir do próximo início do Mac
+    if [ -z "${GREENBEARD_AJUDANTE:-}" ]; then
+      launchctl bootout "system/$AJUDANTE" 2>/dev/null || true
+      launchctl bootstrap system "$plist_ajudante"
+    fi
+  elif [ -z "${GREENBEARD_AJUDANTE:-}" ] && ! launchctl print "system/$AJUDANTE" >/dev/null 2>&1; then
+    launchctl bootstrap system "$plist_ajudante"
+  fi
+  touch /Library/Logs/Greenbeard-atualizador.log; chmod 644 /Library/Logs/Greenbeard-atualizador.log
+  # 4) o .app — só quando o lançador ou o ícone mudam (refazer pede a permissão de Acessibilidade de novo)
   local assinatura
   assinatura="$(cat "$origem/codigo/lancador.c" "$origem/icone/AppIcon.icns" | shasum -a 256 | cut -d' ' -f1)"
   if [ "${REFAZER:-}" = "1" ] || [ "$(cat "$APP/Contents/Resources/lancador.sha" 2>/dev/null)" != "$assinatura" ] \

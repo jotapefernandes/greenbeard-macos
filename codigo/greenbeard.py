@@ -10,7 +10,7 @@ com bateria baixa, com um app da lista "não mexer" na frente, ou enquanto você
 segura um botão do mouse. Instalado por instalar.sh; testado por testes/teste_app.py.
 """
 
-VERSAO = "4.4.1"
+VERSAO = "4.5"
 NOME = "Greenbeard"
 
 import fcntl
@@ -82,7 +82,8 @@ ATUALIZADOR = PASTA_SISTEMA / "atualizar.sh"  # baixa, confere a assinatura e in
 PEDIDOS = PASTA_SISTEMA / "pedido"  # o ajudante do sistema atualiza quando aparece um arquivo aqui
 PLIST_AJUDANTE = Path("/Library/LaunchDaemons/local.greenbeard.atualizador.plist")
 LOG_AJUDANTE = Path("/Library/Logs/Greenbeard-atualizador.log")
-CURL = ["/usr/bin/curl", "--proto", "=https", "--tlsv1.2", "-fsSL", "-A", "Greenbeard-updater"]
+CURL = ["/usr/bin/curl", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "-fsSL",
+        "--max-filesize", "1000000", "-A", "Greenbeard-updater"]
 AGENTE = Path.home() / f"Library/LaunchAgents/{ROTULO}.plist"
 TEMPOS = [5, 15, 30, 60, 120, 300]   # opções de "começar após X parado"
 PADRAO = {"ligado": True, "inatividade": 5, "pediu_permissao": False, "manter_acordado": True, "discreto": False, "halo": True, "intensidade": "", "horario": "sempre", "pausado_ate": 0, "poupar_bateria": True, "cor_halo": "verde", "tamanho_halo": 56, "desligar_em": 0, "apps_excluidos": [], "idioma": "auto"}
@@ -257,6 +258,9 @@ def proximo_inicio(cfg, agora=None):
     return "?"
 
 
+LIMITES = {"inatividade": (1, 3600), "tamanho_halo": (16, 400)}  # valores fora disso voltam ao padrão
+
+
 def validar_config(cfg):
     """Qualquer valor estranho (arquivo editado à mão, versão antiga) volta ao padrão."""
     limpo = dict(PADRAO)
@@ -265,8 +269,10 @@ def validar_config(cfg):
         if isinstance(padrao, bool):
             limpo[chave] = valor if isinstance(valor, bool) else padrao
         elif isinstance(padrao, int):
-            ok = isinstance(valor, (int, float)) and not isinstance(valor, bool) and (valor > 0 or padrao == 0)
-            limpo[chave] = int(valor) if ok else padrao
+            ok = (isinstance(valor, (int, float)) and not isinstance(valor, bool) and math.isfinite(valor)
+                  and (valor > 0 or padrao == 0))
+            baixo, alto = LIMITES.get(chave, (0, 10 ** 10))
+            limpo[chave] = int(valor) if ok and baixo <= valor <= alto else padrao
         elif isinstance(padrao, list):
             limpo[chave] = [str(v) for v in valor if isinstance(v, str)] if isinstance(valor, list) else list(padrao)
         elif isinstance(padrao, str):
@@ -303,7 +309,13 @@ class Estatisticas:
     def __init__(self):
         try:
             dados = json.loads(ARQUIVO_ESTATISTICAS.read_text())
-            self.dias = dados if isinstance(dados, dict) else {}
+            self.dias = {}
+            for dia, d in (dados.items() if isinstance(dados, dict) else ()):
+                if isinstance(dia, str) and isinstance(d, dict):
+                    m, sg = d.get("movimentos", 0), d.get("segundos", 0)
+                    if all(isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and x >= 0
+                           for x in (m, sg)):
+                        self.dias[dia] = {"movimentos": int(m), "segundos": float(sg)}
         except (OSError, ValueError):
             self.dias = {}
         self.sujo = False
@@ -1359,7 +1371,7 @@ class App(NSObject):
     def alternarLogin_(self, _):
         uid = str(os.getuid())
         if AGENTE.exists():
-            subprocess.run(["launchctl", "bootout", f"gui/{uid}/{ROTULO}"], capture_output=True)
+            subprocess.run(["/bin/launchctl", "bootout", f"gui/{uid}/{ROTULO}"], capture_output=True)
             AGENTE.unlink()
             log("não abre mais ao ligar o Mac")
         else:

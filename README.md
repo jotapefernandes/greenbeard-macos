@@ -14,7 +14,7 @@
   <img alt="macOS 12+" src="https://img.shields.io/badge/macOS-12%2B-black?logo=apple">
   <img alt="Python 3.9" src="https://img.shields.io/badge/Python-3.9-3776AB?logo=python&logoColor=white">
   <img alt="PyObjC" src="https://img.shields.io/badge/PyObjC-AppKit%20%7C%20Quartz-2ea44f">
-  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-4.4.1-2ea44f">
+  <img alt="versão" src="https://img.shields.io/badge/vers%C3%A3o-4.5-2ea44f">
 </p>
 
 ---
@@ -122,12 +122,17 @@ O Greenbeard tem a permissão de **Acessibilidade**, que deixa mexer no mouse e 
 
 - **Arquivos protegidos.** O programa, o Python e os ícones ficam em `/Library/Application Support/Greenbeard`, de propriedade do sistema. O lançador do app confere isso antes de abrir e se recusa a rodar se algo puder ser alterado por um usuário comum.
 - **Ambiente limpo.** O lançador abre o Python em modo isolado (`-I`), com `PATH` fixo e sem herdar variáveis que poderiam injetar código.
-- **Atualizações assinadas.** Cada versão publicada é assinada com uma chave ed25519. O instalador e o botão de atualizar baixam só por HTTPS, conferem a assinatura com a chave pública embutida em `atualizar.sh` e recusam pacotes alterados ou versões mais antigas.
-- **Ajudante de atualização sem senha.** Um serviço do sistema (`local.greenbeard.atualizador`) fica esperando um pedido do app. O pedido é só um arquivo vazio numa pasta: o ajudante ignora o conteúdo e só sabe fazer uma coisa, instalar a versão assinada mais nova. No pior caso, outro programa consegue fazê-lo instalar a versão oficial mais recente.
+- **Atualizações assinadas.** Cada versão publicada é assinada com uma chave ed25519. O instalador e o botão de atualizar baixam só por HTTPS, conferem a assinatura com a chave pública embutida em `atualizar.sh` e recusam pacotes alterados ou versões mais antigas. A versão que vale é a que está dentro do pacote assinado, então ninguém consegue republicar um pacote antigo com um número novo. Downloads só por HTTPS (inclusive redirecionamentos) e com tamanho máximo.
+- **Ajudante de atualização sem senha.** Um serviço do sistema (`local.greenbeard.atualizador`) fica esperando um pedido do app. O pedido é só um arquivo vazio numa pasta: o ajudante ignora o conteúdo e só sabe fazer uma coisa, instalar a versão assinada mais nova. No pior caso, outro programa consegue fazê-lo instalar a versão oficial mais recente. Ele consulta o GitHub no máximo uma vez por minuto.
 - **Bibliotecas conferidas.** O PyObjC é instalado com versão fixa e o hash exato de cada arquivo do PyPI.
 - **App assinado** com o *hardened runtime* do macOS.
 - **Dados privados.** Configuração, estatísticas e o registro só podem ser lidos pelo seu usuário.
 - **Sem rede além do GitHub.** O único acesso à internet é a consulta da última versão em `api.github.com` e o download dela.
+
+- **Instalação à prova de atalhos.** O app é montado numa pasta temporária do sistema e só depois posto em `/Applications` de uma vez, sem seguir atalhos que outro programa tenha deixado lá.
+- **Arquivos estragados não derrubam o app.** Configuração e estatísticas com valores absurdos voltam ao padrão.
+
+**O que continua dependendo de você:** a primeira instalação confia no que o GitHub entrega por HTTPS (é ela que traz a chave pública). Proteja a conta do GitHub com verificação em duas etapas. Se ativar o *Modo de Desenvolvedor* do macOS, depuradores podem se ligar a processos sem pedir senha, inclusive ao do Greenbeard.
 
 Achou um problema de segurança? Abra uma *issue* no GitHub.
 
@@ -182,3 +187,4 @@ Para publicar uma versão (assina com `~/.ssh/greenbeard_release`):
 | 4.3.2 | Corrige o botão de atualizar (o atualizador falhava no bash do macOS) e só reabre quando a versão nova foi instalada mesmo |
 | 4.4 | Atualizar não pede mais senha (ajudante do sistema que só instala versões assinadas); bibliotecas conferidas por hash |
 | 4.4.1 | A versão mostrada pelo macOS no app acompanha a do programa |
+| 4.5 | Auditoria de segurança: recusa pacote antigo com número novo, downloads só HTTPS com limite, app montado sem seguir atalhos, limite de pedidos ao ajudante, arquivos corrompidos não derrubam o app |

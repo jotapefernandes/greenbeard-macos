@@ -19,7 +19,7 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 REPO="jotapefernandes/greenbeard-macos"
 CHAVE='greenbeard namespaces="file" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBSoxQOEpOdmLixIsXIxdTkIMB7DkOQejZXTnR2Eyf1Q greenbeard-release'
 SISTEMA="/Library/Application Support/Greenbeard"
-CURL=(curl --proto '=https' --tlsv1.2 -fsSL -m 120 -A Greenbeard-updater)
+CURL=(curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -m 120 --max-filesize 50000000 -A Greenbeard-updater)
 
 [ "$(id -u)" = "0" ] || { echo "Rode como administrador (sudo)." >&2; exit 1; }
 PARA=""
@@ -29,6 +29,11 @@ if [ "${1:-}" = "--pedido" ]; then
   local pedidos="$SISTEMA/pedido"
   [ -n "$(find "$pedidos" -mindepth 1 -maxdepth 1 2>/dev/null | head -1)" ] || exit 0
   find "$pedidos" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+  # no máximo uma consulta por minuto (qualquer usuário pode deixar pedidos; o GitHub limita as consultas)
+  local marca="$SISTEMA/.ultimo_pedido" agora
+  agora="$(date +%s)"
+  if [ -f "$marca" ] && [ $(( agora - $(cat "$marca" 2>/dev/null || echo 0) )) -lt 60 ]; then exit 0; fi
+  echo "$agora" > "$marca"
   echo "$(date '+%Y-%m-%d %H:%M:%S') pedido de atualização"
   export GREENBEARD_AJUDANTE=1
 elif [ "${1:-}" = "--instalar-para" ]; then
@@ -82,6 +87,10 @@ mkdir "$TMP/x"
 tar -xzf "$TMP/pacote.tar.gz" -C "$TMP/x" --no-same-owner
 ORIGEM="$(find "$TMP/x" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [ -f "$ORIGEM/instalar.sh" ] || { echo "Pacote sem instalar.sh" >&2; exit 1; }
+# a versão que vale é a que está DENTRO do pacote assinado (o nome da release no GitHub não é assinado):
+# assim ninguém republica um pacote antigo com um número novo
+DENTRO="$(grep -m1 '^VERSAO' "$ORIGEM/codigo/greenbeard.py" | cut -d'"' -f2)"
+[ "$DENTRO" = "$VERSAO" ] || { echo "Pacote diz ser $DENTRO, mas a release diz $VERSAO — recusado." >&2; exit 1; }
 chmod -R go-w "$TMP/x"
 chmod 755 "$TMP" "$TMP/x"   # o usuário pode ler (para a parte dele), mas não alterar
 /bin/bash "$ORIGEM/instalar.sh" --sistema

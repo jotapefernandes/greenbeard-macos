@@ -122,23 +122,25 @@ PLIST
   elif [ -z "${GREENBEARD_AJUDANTE:-}" ] && ! launchctl print "system/$AJUDANTE" >/dev/null 2>&1; then
     launchctl bootstrap system "$plist_ajudante"
   fi
-  touch /Library/Logs/Greenbeard-atualizador.log; chmod 644 /Library/Logs/Greenbeard-atualizador.log
+  local log_aj=/Library/Logs/Greenbeard-atualizador.log
+  [ -L "$log_aj" ] && rm -f "$log_aj"   # nunca seguir um atalho como root
+  touch "$log_aj"; chmod 644 "$log_aj"
   # 4) o .app — só quando o lançador ou o ícone mudam (refazer pede a permissão de Acessibilidade de novo)
   local assinatura
   assinatura="$(cat "$origem/codigo/lancador.c" "$origem/icone/AppIcon.icns" | shasum -a 256 | cut -d' ' -f1)"
   if [ "${REFAZER:-}" = "1" ] || [ "$(cat "$APP/Contents/Resources/lancador.sha" 2>/dev/null)" != "$assinatura" ] \
      || [ "$(stat -f %u "$APP" 2>/dev/null)" != "0" ]; then
-    local obra versao
+    local obra versao novo
     versao="$(grep -m1 '^VERSAO' "$origem/codigo/greenbeard.py" | cut -d'"' -f2)"
+    # monta o app inteiro numa pasta temporária só do root e só depois o põe no lugar (com rename, que não
+    # segue atalhos): /Applications aceita escrita do grupo admin, então nada de escrever direto lá
     obra="$(mktemp -d /private/var/tmp/greenbeard-app.XXXXXX)"
-    clang -O2 -Wall -o "$obra/greenbeard" "$origem/codigo/lancador.c"
-    rm -rf "$APP"
-    install -d -o root -g wheel -m 755 "$APP/Contents/MacOS" "$APP/Contents/Resources"
-    install -o root -g wheel -m 755 "$obra/greenbeard" "$APP/Contents/MacOS/greenbeard"
-    install -o root -g wheel -m 644 "$origem/icone/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
-    echo "$assinatura" > "$APP/Contents/Resources/lancador.sha"
-    rm -rf "$obra"
-    cat > "$APP/Contents/Info.plist" <<PLIST
+    novo="$obra/Greenbeard.app"
+    install -d -o root -g wheel -m 755 "$novo/Contents/MacOS" "$novo/Contents/Resources"
+    clang -O2 -Wall -o "$novo/Contents/MacOS/greenbeard" "$origem/codigo/lancador.c"
+    install -o root -g wheel -m 644 "$origem/icone/AppIcon.icns" "$novo/Contents/Resources/AppIcon.icns"
+    echo "$assinatura" > "$novo/Contents/Resources/lancador.sha"
+    cat > "$novo/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -156,10 +158,14 @@ PLIST
 </dict>
 </plist>
 PLIST
+    chmod 755 "$novo/Contents/MacOS/greenbeard"; chmod 644 "$novo/Contents/Info.plist" "$novo/Contents/Resources/lancador.sha"
     # assinatura local com "hardened runtime": bloqueia injeção de bibliotecas no lançador
-    codesign --force --options runtime -s - --identifier "$ROTULO" "$APP" >/dev/null
-    chown -R root:wheel "$APP"
-    chmod -R go-w "$APP"
+    codesign --force --options runtime -s - --identifier "$ROTULO" "$novo" >/dev/null 2>&1
+    chown -R root:wheel "$novo"
+    chmod -R go-w "$novo"
+    rm -rf "$APP"
+    /usr/bin/python3 -I -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$novo" "$APP"
+    rm -rf "$obra"
     touch "$APP"
     echo "App refeito: dê a permissão de Acessibilidade ao Greenbeard (só desta vez)."
   fi

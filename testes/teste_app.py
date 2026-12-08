@@ -175,6 +175,28 @@ def teste_ajudante():
         m.PEDIDOS, m.PLIST_AJUDANTE, m.versao_instalada, m.time.sleep, m.subprocess.run = antigos
 
 
+def teste_arquivos_estragados():
+    """Config e estatísticas editadas à mão ou corrompidas não derrubam o app."""
+    cfg = m.validar_config({"inatividade": float("inf"), "tamanho_halo": 10 ** 9, "desligar_em": float("nan"),
+                            "apps_excluidos": "x", "ligado": "sim"})
+    confere(cfg["inatividade"] == m.PADRAO["inatividade"] and cfg["tamanho_halo"] == m.PADRAO["tamanho_halo"]
+            and cfg["desligar_em"] == 0 and cfg["apps_excluidos"] == [] and cfg["ligado"] is True,
+            "config com valores absurdos volta ao padrão")
+    import tempfile
+    antigo = m.ARQUIVO_ESTATISTICAS
+    try:
+        f = Path(tempfile.mkdtemp()) / "e.json"
+        f.write_text('{"2026-01-01": [1], "2026-01-02": {"movimentos": "abc"}, "2026-01-03": {"movimentos": 3, "segundos": 9}}')
+        m.ARQUIVO_ESTATISTICAS = f
+        e = m.Estatisticas()
+        e.ultimos_dias(7)
+        e.somar(1, 1)
+        confere(list(e.dias.get("2026-01-03", {}).values()) == [3, 9.0] and "2026-01-01" not in e.dias,
+                "estatísticas corrompidas não derrubam o app")
+    finally:
+        m.ARQUIVO_ESTATISTICAS = antigo
+
+
 def teste_release():
     """Só aceita atualização com pacote E assinatura do repositório oficial, e versão bem formada."""
     base = f"https://github.com/{m.REPOSITORIO}/releases/download/v9.9/"
@@ -193,6 +215,7 @@ def teste_release():
 
 EXTRAS.append(("release", teste_release))
 EXTRAS.append(("ajudante", teste_ajudante))
+EXTRAS.append(("arquivos", teste_arquivos_estragados))
 
 
 def teste_icones_barra():

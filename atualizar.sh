@@ -29,7 +29,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 # 1) qual é a última versão e onde estão o pacote e a assinatura
 "${CURL[@]}" -o "$TMP/release.json" "https://api.github.com/repos/$REPO/releases/latest"
-read -r VERSAO URL_PACOTE URL_ASSINATURA < <(/usr/bin/python3 -I - "$TMP/release.json" "$REPO" <<'PY'
+# (o Python vai num arquivo: o bash 3.2 do macOS não entende heredoc dentro de "< <(…)")
+cat > "$TMP/ler_release.py" <<'PY'
 import json, re, sys
 dados = json.load(open(sys.argv[1]))
 repo = sys.argv[2]
@@ -42,7 +43,8 @@ assinatura = urls.get(f"greenbeard-{versao}.tar.gz.sig", "")
 assert pacote.startswith(base) and assinatura.startswith(base), "release sem pacote assinado"
 print(versao, pacote, assinatura)
 PY
-)
+LIDO="$(/usr/bin/python3 -I "$TMP/ler_release.py" "$TMP/release.json" "$REPO")"
+read -r VERSAO URL_PACOTE URL_ASSINATURA <<< "$LIDO"
 [ -n "${URL_ASSINATURA:-}" ] || { echo "Não achei uma versão assinada no GitHub." >&2; exit 1; }
 
 # 2) nada de voltar versão (numa atualização)

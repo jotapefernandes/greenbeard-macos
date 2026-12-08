@@ -10,7 +10,7 @@ com bateria baixa, com um app da lista "não mexer" na frente, ou enquanto você
 segura um botão do mouse. Instalado por instalar.sh; testado por testes/teste_app.py.
 """
 
-VERSAO = "4.3.1"
+VERSAO = "4.3.2"
 NOME = "Greenbeard"
 
 import fcntl
@@ -158,6 +158,8 @@ EN = {
     "Atualizar agora": "Update now", "Depois": "Later", "Ver novidades": "See what's new", "OK": "OK",
     "Não consegui procurar atualizações": "Couldn't check for updates",
     "Confira a internet e tente de novo.": "Check your internet connection and try again.",
+    "Confira a internet e tente de novo. Se continuar, reinstale com o comando do site.":
+        "Check your internet connection and try again. If it keeps failing, reinstall with the command from the website.",
     "Não consegui baixar a atualização": "Couldn't install the update",
     "O {nome} precisa da senha de administrador para instalar a atualização.":
         "{nome} needs an administrator password to install the update.",
@@ -547,8 +549,19 @@ def rodar_atualizador():
               'with administrator privileges with prompt "' + tr("O {nome} precisa da senha de administrador "
                                                                 "para instalar a atualização.", nome=NOME) + '"')
     r = subprocess.run(["/usr/bin/osascript", "-e", script], capture_output=True, text=True)
-    log("atualizador: " + (r.stdout or r.stderr).strip()[-300:])
-    return r.returncode == 0
+    log(f"atualizador (código {r.returncode}): " + ((r.stdout or "") + (r.stderr or "")).strip()[-300:])
+    # só conta como instalado se a versão no disco mudou mesmo
+    return r.returncode == 0 and versao_instalada() not in ("", VERSAO)
+
+
+def versao_instalada():
+    try:
+        for linha in (PASTA_SISTEMA / "greenbeard.py").read_text().splitlines():
+            if linha.startswith("VERSAO"):
+                return linha.split('"')[1]
+    except (OSError, IndexError):
+        pass
+    return ""
 
 
 def reabrir_depois_de_fechar():
@@ -1731,7 +1744,8 @@ class App(NSObject):
             NSApplication.sharedApplication().terminate_(None)
         else:
             self.alerta(tr("Não consegui baixar a atualização"),
-                        tr("Confira a internet e tente de novo."), [tr("OK")])
+                        tr("Confira a internet e tente de novo. Se continuar, reinstale com o comando do site."),
+                        [tr("OK")])
 
 
 def ja_esta_rodando():

@@ -10,7 +10,9 @@ V="$(grep -m1 '^VERSAO' codigo/greenbeard.py | cut -d'"' -f2)"
 [ -f "$CHAVE_PRIVADA" ] || { echo "falta a chave $CHAVE_PRIVADA"; exit 1; }
 # publica exatamente o último commit (o que não foi commitado fica de fora, mesmo que esteja na pasta)
 [ -z "$(git status --porcelain)" ] || echo "aviso: há mudanças sem commit; elas NÃO vão para o público"
-if gh release view "v$V" -R "$PUBLICO" >/dev/null 2>&1; then echo "v$V já foi publicada"; exit 1; fi
+# --so-codigo: só atualiza o código do repositório público (ex.: README, licença), sem release nova
+SO_CODIGO=0; [ "${1:-}" = "--so-codigo" ] && SO_CODIGO=1
+if [ $SO_CODIGO = 0 ] && gh release view "v$V" -R "$PUBLICO" >/dev/null 2>&1; then echo "v$V já foi publicada"; exit 1; fi
 
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 gh repo clone "$PUBLICO" "$T/pub" -- -q
@@ -29,6 +31,7 @@ git add -A
 git -c user.name="$(git -C "$OLDPWD" config user.name)" -c user.email="$(git -C "$OLDPWD" config user.email)" \
   commit -q -m "Greenbeard $V" || echo "(nada novo no código)"
 git push -q origin HEAD
+if [ $SO_CODIGO = 1 ]; then echo "código atualizado em https://github.com/$PUBLICO"; exit 0; fi
 
 PKG="$T/greenbeard-$V.tar.gz"
 git archive --prefix=greenbeard-macos/ -o "$PKG" HEAD

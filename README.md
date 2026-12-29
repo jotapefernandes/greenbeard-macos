@@ -173,6 +173,10 @@ Para publicar uma versão (assina com `~/.ssh/greenbeard_release`):
 
 `./instalar.sh --refazer-app` força o app a ser refeito (aí é preciso dar a permissão de novo).
 
+## Licença
+
+[MIT](LICENSE): pode usar, copiar, modificar e distribuir à vontade, inclusive comercialmente, desde que mantenha o aviso de copyright. Sem garantia.
+
 ## Histórico
 
 | Versão | O que mudou |

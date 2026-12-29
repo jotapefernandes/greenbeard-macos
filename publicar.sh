@@ -8,18 +8,21 @@ CHAVE_PRIVADA="$HOME/.ssh/greenbeard_release"
 V="$(grep -m1 '^VERSAO' codigo/greenbeard.py | cut -d'"' -f2)"
 [[ "$V" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]] || { echo "versão inválida: $V"; exit 1; }
 [ -f "$CHAVE_PRIVADA" ] || { echo "falta a chave $CHAVE_PRIVADA"; exit 1; }
-[ -z "$(git status --porcelain)" ] || { echo "faça o commit antes de publicar"; exit 1; }
+# publica exatamente o último commit (o que não foi commitado fica de fora, mesmo que esteja na pasta)
+[ -z "$(git status --porcelain)" ] || echo "aviso: há mudanças sem commit; elas NÃO vão para o público"
 if gh release view "v$V" -R "$PUBLICO" >/dev/null 2>&1; then echo "v$V já foi publicada"; exit 1; fi
 
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 gh repo clone "$PUBLICO" "$T/pub" -- -q
-# copia tudo o que está no git, menos o histórico de versões
-git ls-files -z | grep -zv '^versoes/' | while IFS= read -r -d '' f; do
-  mkdir -p "$T/pub/$(dirname "$f")"; cp -p "$f" "$T/pub/$f"
+# copia tudo o que está no git, menos o histórico de versões e a versão Windows (que tem repositório próprio)
+mkdir "$T/commit"; git archive HEAD | tar -x -C "$T/commit"
+git ls-files -z | grep -zvE '^(versoes/|windows/|publicar_windows\.sh$|\.github/workflows/windows\.yml$)' | while IFS= read -r -d '' f; do
+  [ -e "$T/commit/$f" ] || continue
+  mkdir -p "$T/pub/$(dirname "$f")"; cp -p "$T/commit/$f" "$T/pub/$f"
 done
 # apaga do público o que saiu do privado
 ( cd "$T/pub" && git ls-files -z ) | while IFS= read -r -d '' f; do
-  [ -e "$f" ] || git -C "$T/pub" rm -q -- "$f"
+  [ -e "$T/commit/$f" ] || git -C "$T/pub" rm -q -- "$f"
 done
 cd "$T/pub"
 git add -A

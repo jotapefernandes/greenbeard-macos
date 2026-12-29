@@ -32,7 +32,9 @@ if [ "${1:-}" = "--pedido" ]; then
   # no máximo uma consulta por minuto (qualquer usuário pode deixar pedidos; o GitHub limita as consultas)
   local marca="$SISTEMA/.ultimo_pedido" agora
   agora="$(date +%s)"
-  if [ -f "$marca" ] && [ $(( agora - $(cat "$marca" 2>/dev/null || echo 0) )) -lt 60 ]; then exit 0; fi
+  # só dígitos entram na conta: o bash executa comandos escondidos dentro de $(( )) se o texto vier estranho
+  local antes; antes="$(head -c 20 "$marca" 2>/dev/null | tr -cd '0-9')"
+  if [ -n "$antes" ] && [ $(( agora - 10#$antes )) -lt 60 ] && [ $(( agora - 10#$antes )) -ge 0 ]; then exit 0; fi
   echo "$agora" > "$marca"
   echo "$(date '+%Y-%m-%d %H:%M:%S') pedido de atualização"
   export GREENBEARD_AJUDANTE=1

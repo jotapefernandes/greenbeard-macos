@@ -11,6 +11,10 @@
 </p>
 
 <p align="center">
+  Usa Windows? Veja o <a href="https://github.com/jotapefernandes/greenbeard-windows">Greenbeard para Windows</a>.
+</p>
+
+<p align="center">
   <img alt="macOS 12+" src="https://img.shields.io/badge/macOS-12%2B-black?logo=apple">
   <img alt="Python 3.9" src="https://img.shields.io/badge/Python-3.9-3776AB?logo=python&logoColor=white">
   <img alt="PyObjC" src="https://img.shields.io/badge/PyObjC-AppKit%20%7C%20Quartz-2ea44f">
@@ -187,4 +191,5 @@ Para publicar uma versão (assina com `~/.ssh/greenbeard_release`):
 | 4.3.2 | Corrige o botão de atualizar (o atualizador falhava no bash do macOS) e só reabre quando a versão nova foi instalada mesmo |
 | 4.4 | Atualizar não pede mais senha (ajudante do sistema que só instala versões assinadas); bibliotecas conferidas por hash |
 | 4.4.1 | A versão mostrada pelo macOS no app acompanha a do programa |
+| 4.6 | Ajudante de atualização só aceita números na marca de tempo (nada de comando escondido); link para a versão Windows |
 | 4.5 | Auditoria de segurança: recusa pacote antigo com número novo, downloads só HTTPS com limite, app montado sem seguir atalhos, limite de pedidos ao ajudante, arquivos corrompidos não derrubam o app |

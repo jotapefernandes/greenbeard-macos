@@ -1,8 +1,8 @@
 #!/bin/bash
 # Instala/atualiza o Greenbeard.
 #
-# Instalar direto do GitHub (um comando no Terminal; pede a senha do Mac):
-#   curl -fsSL https://raw.githubusercontent.com/jotapefernandes/greenbeard-macos/main/instalar.sh | bash
+# Instalar direto do GitHub: use o comando do README (baixa o atualizar.sh da release e confere a assinatura
+# como administrador antes de rodar). Rodar este arquivo pela internet faz a mesma coisa.
 #
 #   ./instalar.sh                 instala a partir desta pasta (pede a senha de administrador uma vez)
 #   ./instalar.sh --refazer-app   idem, refazendo o Greenbeard.app (aí o macOS pede a permissão de novo)
@@ -21,6 +21,16 @@ APP="/Applications/Greenbeard.app"
 ROTULO="local.greenbeard"
 AJUDANTE="local.greenbeard.atualizador"
 MODO="${1:-}"
+
+# Instalação pela internet, como root (o mesmo texto do README). Tudo acontece numa pasta só do root: ninguém
+# troca o arquivo entre a conferência e a execução.
+BOOT_INTERNET='set -euo pipefail; export HOME=/var/root PATH=/usr/bin:/bin:/usr/sbin:/sbin; t="$(mktemp -d /private/var/tmp/greenbeard-web.XXXXXX)"; trap "rm -rf \"\$t\"" EXIT; cd "$t"; u=https://github.com/jotapefernandes/greenbeard-macos/releases/latest/download; /usr/bin/curl -q --proto =https --proto-redir =https --tlsv1.2 -fsSL -o atualizar.sh "$u/atualizar.sh" -o atualizar.sh.sig "$u/atualizar.sh.sig"; echo "greenbeard ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBSoxQOEpOdmLixIsXIxdTkIMB7DkOQejZXTnR2Eyf1Q" > chave; ssh-keygen -Y verify -f chave -I greenbeard -n file -s atualizar.sh.sig < atualizar.sh; /bin/bash atualizar.sh --instalar-para "$1"'
+
+# Instalação desta pasta: o root primeiro copia a etapa para uma pasta só dele e confere, arquivo por arquivo,
+# que é exatamente o que você copiou (hash calculado antes de pedir a senha). Assim, outro programa do seu
+# usuário não troca nada na etapa enquanto a janela de senha está aberta.
+lista_hashes() { ( cd "$1" && find . -type f -print | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done ); }
+BOOT_LOCAL='set -euo pipefail; umask 022; export HOME=/var/root PATH=/usr/bin:/bin:/usr/sbin:/sbin REFAZER="$3"; d="$(mktemp -d /private/var/tmp/greenbeard-raiz.XXXXXX)"; trap "rm -rf \"\$d\"" EXIT; cp -R "$1/." "$d/"; chown -R root:wheel "$d"; chmod -R go-w "$d"; if [ -n "$(find "$d" -mindepth 1 ! -type f ! -type d)" ]; then echo "Greenbeard: atalho ou arquivo especial na etapa. Instalação cancelada." >&2; exit 1; fi; atual="$( (cd "$d" && find . -type f -print | LC_ALL=C sort | while IFS= read -r f; do shasum -a 256 "$f"; done) )"; if [ "$atual" != "$2" ]; then echo "Greenbeard: os arquivos mudaram depois da cópia. Instalação cancelada." >&2; exit 1; fi; cd /; /bin/bash "$d/instalar.sh" --sistema'
 
 # roda um comando como administrador: sudo no Terminal; janela de senha do macOS quando não há Terminal
 como_admin() {
@@ -49,9 +59,9 @@ if [ -z "$MODO" ] && [ ! -f "$ORIGEM/codigo/greenbeard.py" ]; then
     echo "Quando terminar, rode este comando de novo. / When it finishes, run this command again."
     exit 1
   fi
-  # o atualizador baixa o pacote, confere a assinatura e instala, tudo como root (sem arquivo intermediário)
-  curl --proto '=https' --tlsv1.2 -fsSL "https://raw.githubusercontent.com/$REPO/main/atualizar.sh" \
-    | sudo /bin/bash -s -- --instalar-para "$(id -un)"
+  # como root: baixa o atualizar.sh ASSINADO da última release numa pasta só do root, confere a assinatura e
+  # só então roda (ele baixa o pacote, confere a assinatura de novo e instala). Nada vem do "main" sem assinatura.
+  sudo /bin/bash -c "$BOOT_INTERNET" greenbeard "$(id -un)"
   exit $?
 fi
 
@@ -251,7 +261,8 @@ case "$MODO" in
     trap 'rm -rf "$ETAPA"' EXIT
     ( cd "$ORIGEM" && tar -cf - instalar.sh atualizar.sh codigo/greenbeard.py codigo/lancador.c \
         icone/AppIcon.icns icone/barra/*.png ) | tar -xf - -C "$ETAPA"
-    ( cd / && como_admin /usr/bin/env REFAZER="$REFAZER" /bin/bash "$ETAPA/instalar.sh" --sistema )
+    HASHES="$(lista_hashes "$ETAPA")"
+    ( cd / && como_admin /bin/bash -c "$BOOT_LOCAL" greenbeard "$ETAPA" "$HASHES" "$REFAZER" )
     parte_usuario ;;
   *) echo "Uso: instalar.sh [--refazer-app]" >&2; exit 2 ;;
 esac

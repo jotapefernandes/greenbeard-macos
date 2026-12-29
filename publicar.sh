@@ -39,5 +39,10 @@ ssh-keygen -q -Y sign -f "$CHAVE_PRIVADA" -n file "$PKG"
 grep -m1 '^CHAVE=' atualizar.sh | cut -d"'" -f2 > "$T/chave"
 ssh-keygen -Y verify -f "$T/chave" -I greenbeard -n file -s "$PKG.sig" < "$PKG"
 NOTAS="$(awk -F'|' -v v=" $V " '$2==v {gsub(/^ +| +$/,"",$3); print $3}' README.md)"
-gh release create "v$V" -R "$PUBLICO" -t "Greenbeard $V" -n "${NOTAS:-Greenbeard $V}" "$PKG" "$PKG.sig"
+# o atualizar.sh assinado também vai solto: é ele que o comando de instalação do README confere e roda
+cp "$T/commit/atualizar.sh" "$T/atualizar.sh"
+ssh-keygen -q -Y sign -f "$CHAVE_PRIVADA" -n file "$T/atualizar.sh"
+ssh-keygen -Y verify -f "$T/chave" -I greenbeard -n file -s "$T/atualizar.sh.sig" < "$T/atualizar.sh"
+gh release create "v$V" -R "$PUBLICO" -t "Greenbeard $V" -n "${NOTAS:-Greenbeard $V}" "$PKG" "$PKG.sig" \
+  "$T/atualizar.sh" "$T/atualizar.sh.sig"
 echo "publicada: https://github.com/$PUBLICO/releases/tag/v$V"

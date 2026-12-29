@@ -75,10 +75,10 @@ Clique no ícone e abre um painel com cartões (visual inspirado no AlDente). Co
 Abra o **Terminal** e cole:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jotapefernandes/greenbeard-macos/main/instalar.sh | bash
+sudo /bin/bash -c 'set -e; export HOME=/var/root; t=$(mktemp -d /private/var/tmp/gb.XXXXXX); trap "rm -rf \"$t\"" EXIT; cd "$t"; u=https://github.com/jotapefernandes/greenbeard-macos/releases/latest/download; curl -q --proto =https --proto-redir =https --tlsv1.2 -fsSL -o a.sh "$u/atualizar.sh" -o a.sig "$u/atualizar.sh.sig"; echo "greenbeard ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBSoxQOEpOdmLixIsXIxdTkIMB7DkOQejZXTnR2Eyf1Q" > k; ssh-keygen -Y verify -f k -I greenbeard -n file -s a.sig < a.sh && /bin/bash a.sh --instalar-para "$SUDO_USER"'
 ```
 
-O instalador baixa a última versão, confere a assinatura dela e cria o `Greenbeard.app` em Aplicativos. Ele pede a senha de administrador do Mac **só nessa hora**, porque o programa fica numa pasta protegida do sistema (veja [Segurança](#segurança)). Depois disso, atualizar não pede senha. Ele também faz o app abrir junto com o Mac. Se faltarem as Ferramentas de Linha de Comando da Apple (grátis), ele abre a instalação delas: depois é só rodar o comando de novo.
+O comando já traz a chave pública das releases: ele baixa o instalador da última release, **confere a assinatura antes de rodar qualquer coisa** e só então instala (o pacote do app também é conferido). Ele pede a senha de administrador do Mac **só nessa hora**, porque o programa fica numa pasta protegida do sistema (veja [Segurança](#segurança)). Depois disso, atualizar não pede senha. Ele também faz o app abrir junto com o Mac. Se faltarem as Ferramentas de Linha de Comando da Apple (grátis), rode `xcode-select --install`, espere terminar e rode o comando de novo.
 
 Depois, em **Ajustes do Sistema → Privacidade e Segurança → Acessibilidade**, ligue o **Greenbeard**. Isso só é preciso uma vez.
 
@@ -195,5 +195,6 @@ Para publicar uma versão (assina com `~/.ssh/greenbeard_release`):
 | 4.3.2 | Corrige o botão de atualizar (o atualizador falhava no bash do macOS) e só reabre quando a versão nova foi instalada mesmo |
 | 4.4 | Atualizar não pede mais senha (ajudante do sistema que só instala versões assinadas); bibliotecas conferidas por hash |
 | 4.4.1 | A versão mostrada pelo macOS no app acompanha a do programa |
+| 4.7 | Instalação confere a assinatura antes de rodar qualquer coisa; atualizador ignora `~/.curlrc` e o HOME do usuário; instalação local conferida arquivo por arquivo pelo administrador |
 | 4.6 | Ajudante de atualização só aceita números na marca de tempo (nada de comando escondido); link para a versão Windows |
 | 4.5 | Auditoria de segurança: recusa pacote antigo com número novo, downloads só HTTPS com limite, app montado sem seguir atalhos, limite de pedidos ao ajudante, arquivos corrompidos não derrubam o app |

@@ -10,7 +10,7 @@ com bateria baixa, com um app da lista "não mexer" na frente, ou enquanto você
 segura um botão do mouse. Instalado por instalar.sh; testado por testes/teste_app.py.
 """
 
-VERSAO = "4.6"
+VERSAO = "4.7"
 NOME = "Greenbeard"
 
 import fcntl
@@ -82,7 +82,7 @@ ATUALIZADOR = PASTA_SISTEMA / "atualizar.sh"  # baixa, confere a assinatura e in
 PEDIDOS = PASTA_SISTEMA / "pedido"  # o ajudante do sistema atualiza quando aparece um arquivo aqui
 PLIST_AJUDANTE = Path("/Library/LaunchDaemons/local.greenbeard.atualizador.plist")
 LOG_AJUDANTE = Path("/Library/Logs/Greenbeard-atualizador.log")
-CURL = ["/usr/bin/curl", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "-fsSL",
+CURL = ["/usr/bin/curl", "-q", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "-fsSL",
         "--max-filesize", "1000000", "-A", "Greenbeard-updater"]
 AGENTE = Path.home() / f"Library/LaunchAgents/{ROTULO}.plist"
 TEMPOS = [5, 15, 30, 60, 120, 300]   # opções de "começar após X parado"

@@ -16,10 +16,15 @@ main() {
 set -euo pipefail
 umask 022
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+# o HOME de quem chamou (sudo pode mantê-lo) não vale aqui: nada de ~/.curlrc ou outra configuração do usuário
+export HOME=/var/root
+unset CURL_HOME XDG_CONFIG_HOME SSL_CERT_FILE SSL_CERT_DIR CURL_CA_BUNDLE
 REPO="jotapefernandes/greenbeard-macos"
 CHAVE='greenbeard namespaces="file" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBSoxQOEpOdmLixIsXIxdTkIMB7DkOQejZXTnR2Eyf1Q greenbeard-release'
 SISTEMA="/Library/Application Support/Greenbeard"
-CURL=(curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -m 120 --max-filesize 50000000 -A Greenbeard-updater)
+# -q PRECISA ser o primeiro argumento: o curl ignora qualquer .curlrc (que poderia mandar o root baixar/enviar
+# outros arquivos)
+CURL=(/usr/bin/curl -q --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL -m 120 --max-filesize 50000000 -A Greenbeard-updater)
 
 [ "$(id -u)" = "0" ] || { echo "Rode como administrador (sudo)." >&2; exit 1; }
 PARA=""
@@ -41,6 +46,11 @@ if [ "${1:-}" = "--pedido" ]; then
 elif [ "${1:-}" = "--instalar-para" ]; then
   PARA="${2:-}"
   id -u "$PARA" >/dev/null 2>&1 && [ "$(id -u "$PARA")" != "0" ] || { echo "Usuário inválido: $PARA" >&2; exit 1; }
+  if ! xcode-select -p >/dev/null 2>&1; then
+    echo "Precisa das Ferramentas de Linha de Comando da Apple. Rode: xcode-select --install — e depois este comando de novo." >&2
+    echo "Apple Command Line Tools are required. Run: xcode-select --install — then run this command again." >&2
+    exit 1
+  fi
 fi
 
 TMP="$(mktemp -d /private/var/tmp/greenbeard.XXXXXX)"   # do root, 700
@@ -97,7 +107,7 @@ chmod -R go-w "$TMP/x"
 chmod 755 "$TMP" "$TMP/x"   # o usuário pode ler (para a parte dele), mas não alterar
 /bin/bash "$ORIGEM/instalar.sh" --sistema
 if [ -n "$PARA" ]; then
-  launchctl asuser "$(id -u "$PARA")" sudo -u "$PARA" /bin/bash "$ORIGEM/instalar.sh" --usuario
+  launchctl asuser "$(id -u "$PARA")" sudo -H -u "$PARA" /bin/bash "$ORIGEM/instalar.sh" --usuario
 fi
 echo "Greenbeard $VERSAO instalado (assinatura conferida)."
 }
